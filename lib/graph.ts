@@ -5,6 +5,7 @@
  */
 import { MOCK } from "./config";
 import { getGraphToken } from "./session";
+import { listAnnouncements, type AnnouncementItem } from "./store";
 import * as sample from "@/data/sample";
 
 export type Source = "graph" | "sample";
@@ -72,4 +73,80 @@ export async function getMe(fallbackName: string) {
     jobTitle: r?.jobTitle ?? "VP, Design & Projects",
     office: r?.officeLocation ?? "Thane office"
   };
+}
+
+function stripHtml(html: string) {
+  return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Fetch announcements from a Microsoft Teams channel (requires ChannelMessage.Read.All).
+ * Uses TEAMS_ANNOUNCEMENTS_TEAM_ID / TEAMS_ANNOUNCEMENTS_CHANNEL_ID if set,
+ * otherwise auto-discovers an "Announcements" (or "General") channel from joinedTeams.
+ * Falls back to local/sample announcements when not configured or unconsented.
+ */
+export async function getTeamsAnnouncements(): Promise<{ source: Source; items: AnnouncementItem[]; channelLabel?: string }> {
+  const local = listAnnouncements();
+  if (MOCK) return { source: "sample", items: local };
+
+  let teamId = process.env.TEAMS_ANNOUNCEMENTS_TEAM_ID?.trim();
+  let channelId = process.env.TEAMS_ANNOUNCEMENTS_CHANNEL_ID?.trim();
+  let channelLabel: string | undefined;
+
+  if (!teamId || !channelId) {
+    const joined = await graph<{ value: { id: string; displayName: string }[] }>("/me/joinedTeams?$select=id,displayName");
+    if (!joined || joined.value.length === 0) return { source: "sample", items: local };
+    const preferredTeam =
+      joined.value.find((t) => /all\s*staff|announcement|itf/i.test(t.displayName)) ?? joined.value[0];
+    teamId = preferredTeam.id;
+
+    const channels = await graph<{ value: { id: string; displayName: string }[] }>(`/teams/${teamId}/channels?$select=id,displayName`);
+    if (!channels || channels.value.length === 0) return { source: "sample", items: local };
+    const preferredChannel =
+      channels.value.find((c) => /announcement/i.test(c.displayName)) ??
+      channels.value.find((c) => /^general$/i.test(c.displayName)) ??
+      channels.value[0];
+    channelId = preferredChannel.id;
+    channelLabel = `${preferredTeam.displayName} · ${preferredChannel.displayName}`;
+  }
+
+  type Msg = {
+    id: string;
+    subject: string | null;
+    importance: string;
+    createdDateTime: string;
+    messageType: string;
+    body?: { content?: string };
+    from?: { user?: { displayName?: string } };
+  };
+  const msgs = await graph<{ value: Msg[] }>(`/teams/${teamId}/channels/${channelId}/messages?$top=10`);
+  if (!msgs) return { source: "sample", items: local };
+
+  const mapped: AnnouncementItem[] = msgs.value
+    .filter((m) => m.messageType === "message" && (m.subject || stripHtml(m.body?.content ?? "")))
+    .map((m) => {
+      const text = stripHtml(m.body?.content ?? "");
+      const title = m.subject?.trim() || text.slice(0, 72) + (text.length > 72 ? "…" : "");
+      const body = m.subject?.trim() ? text : text.length > 72 ? text.slice(72).trim() : "";
+      const tag: AnnouncementItem["tag"] =
+        m.importance === "urgent" || m.importance === "high" ? "ACTION" : m.subject ? "NEW" : "INFO";
+      const tone = tag.toLowerCase() as AnnouncementItem["tone"];
+      const author = m.from?.user?.displayName ?? "Teams";
+      const dateStr = new Date(m.createdDateTime).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        timeZone: "Asia/Kolkata"
+      });
+      return {
+        id: m.id,
+        tag,
+        tone,
+        title,
+        body: body.slice(0, 220),
+        meta: `${author} · ${dateStr}`,
+        publishAt: m.createdDateTime
+      };
+    });
+
+  return { source: "graph", items: mapped.length > 0 ? mapped : local, channelLabel };
 }

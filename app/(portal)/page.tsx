@@ -5,8 +5,8 @@ import PunchButton from "@/components/PunchButton";
 import CopilotBox from "@/components/CopilotBox";
 import { Dot, PhaseTag, SampleTag } from "@/components/Brand";
 import { getSession } from "@/lib/session";
-import { getInbox, getMe, getTeams, getToday } from "@/lib/graph";
-import { getPunch, listAnnouncements, listPendingApprovals, listPolicies, listStoredProposals } from "@/lib/store";
+import { getInbox, getMe, getTeams, getTeamsAnnouncements, getToday } from "@/lib/graph";
+import { getPunch, listPendingApprovals, listPolicies, listStoredProposals } from "@/lib/store";
 import { inr, greeting, longDate } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { ISW_BRAND } from "@/lib/config";
@@ -17,10 +17,15 @@ export const dynamic = "force-dynamic";
 export default async function Dashboard({ searchParams }: { searchParams: { tab?: string } }) {
   const session = (await getSession())!;
   const tab = searchParams.tab === "isw" ? "isw" : "itf";
-  const [me, inbox, today, teams] = await Promise.all([getMe(session.user.name), getInbox(), getToday(), getTeams()]);
+  const [me, inbox, today, teams, announcementsFeed] = await Promise.all([
+    getMe(session.user.name),
+    getInbox(),
+    getToday(),
+    getTeams(),
+    getTeamsAnnouncements()
+  ]);
   const approvals = can(session.user.roles, "manager", "hr", "finance") ? listPendingApprovals() : [];
   const punch = getPunch(session.user.email);
-  const announcements = listAnnouncements().slice(0, 3);
   const pendingPolicies = listPolicies(session.user.email).filter((p) => p.mustAck && !p.ackedAt).length;
   const first = me.name.split(" ")[0];
   const sampleHr = true; // PHASE 2: false once leave/attendance come from the HRMS or the portal database
@@ -47,7 +52,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           </div>
         </section>
 
-        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcements} sampleHr={sampleHr} /> : <IswTab />}
+        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} sampleHr={sampleHr} /> : <IswTab />}
 
         {/* 12, 13, 10, 11. Work tools */}
         <section aria-label="Work tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -71,7 +76,7 @@ type Inbox = Awaited<ReturnType<typeof getInbox>>;
 type Today = Awaited<ReturnType<typeof getToday>>;
 type Teams = Awaited<ReturnType<typeof getTeams>>;
 
-type Announcements = ReturnType<typeof listAnnouncements>;
+type Announcements = Awaited<ReturnType<typeof getTeamsAnnouncements>>;
 
 function ItfTab({ inbox, today, teams, approvals, announcements, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ReturnType<typeof listPendingApprovals>; announcements: Announcements; sampleHr: boolean }) {
   const k = S.kpis;
@@ -121,8 +126,8 @@ function ItfTab({ inbox, today, teams, approvals, announcements, sampleHr }: { i
 
           {/* 5. Ina announcements */}
           <section className="itf-card" aria-label="Ina announcements">
-            <div className="itf-card-head"><div><p className="itf-eyebrow">From management</p><h2 className="itf-card-title">Ina <b>announcements</b><PhaseTag n={1} /></h2></div><Link href="/announcements" style={{ fontSize: 14 }}>All announcements</Link></div>
-            <div>{announcements.map((a) => (
+            <div className="itf-card-head"><div><p className="itf-eyebrow">{announcements.channelLabel ? `Teams · ${announcements.channelLabel}` : "From management"}</p><h2 className="itf-card-title">Ina <b>announcements</b><PhaseTag n={1} /><SampleTag show={announcements.source === "sample"} /></h2></div><Link href="/announcements" style={{ fontSize: 14 }}>All announcements</Link></div>
+            <div>{announcements.items.slice(0, 3).map((a) => (
               <div key={a.id} className="itf-row"><span className={`itf-pill itf-pill--${a.tone}`}>{a.tag}</span><div><b style={{ fontWeight: 600 }}>{a.title}</b> {a.body}<div className="itf-muted">{a.meta}</div></div></div>))}</div>
           </section>
 
