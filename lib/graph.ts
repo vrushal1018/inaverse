@@ -18,18 +18,23 @@ const hhmm = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
 
 async function graph<T>(path: string): Promise<T | null> {
-  if (MOCK) return null;
+  const res = await graphWithStatus<T>(path);
+  return res.data;
+}
+
+async function graphWithStatus<T>(path: string): Promise<{ data: T | null; status: number }> {
+  if (MOCK) return { data: null, status: 0 };
   const token = await getGraphToken();
-  if (!token) return null;
+  if (!token) return { data: null, status: 401 };
   const res = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
     headers: { Authorization: `Bearer ${token}`, Prefer: 'outlook.timezone="India Standard Time"' },
     cache: "no-store"
   });
   if (!res.ok) {
-    console.warn(`[graph] ${res.status} on ${path.split("?")[0]}`);
-    return null;
+    console.error(`[graph] ${res.status} on ${path.split("?")[0]}`);
+    return { data: null, status: res.status };
   }
-  return res.json() as Promise<T>;
+  return { data: (await res.json()) as T, status: res.status };
 }
 
 export async function getInbox(): Promise<{ source: Source; unread: number; items: Mail[] }> {
@@ -88,31 +93,68 @@ function stripHtml(html: string) {
  * otherwise auto-discovers an "Announcements" (or "General") channel from joinedTeams.
  * Falls back to local/sample announcements when not configured or unconsented.
  */
-export async function getTeamsAnnouncements(): Promise<{ source: Source; items: AnnouncementItem[]; channelLabel?: string }> {
+export async function getTeamsAnnouncements(): Promise<{
+  source: Source;
+  items: AnnouncementItem[];
+  channelLabel?: string;
+  fallbackReason?: string;
+}> {
   const local = listAnnouncements();
-  if (MOCK) return { source: "sample", items: local };
+  if (MOCK) return { source: "sample", items: local, fallbackReason: "MOCK_MODE is enabled" };
 
   let teamId = process.env.TEAMS_ANNOUNCEMENTS_TEAM_ID?.trim();
   let channelId = process.env.TEAMS_ANNOUNCEMENTS_CHANNEL_ID?.trim();
   let channelLabel: string | undefined;
 
   if (!teamId || !channelId) {
-    const joined = await graph<{ value: { id: string; displayName: string }[] }>("/me/joinedTeams?$select=id,displayName");
-    if (!joined || joined.value.length === 0) return { source: "sample", items: local };
-    const preferredTeam =
-      joined.value.find((t) => /all\s*staff|announcement|itf/i.test(t.displayName)) ?? joined.value[0];
-    teamId = preferredTeam.id;
+    const joined = await graphWithStatus<{ value: { id: string; displayName: string }[] }>("/me/joinedTeams?$select=id,displayName");
+    if (!joined.data) return { source: "sample", items: local, fallbackReason: `joinedTeams HTTP ${joined.status}` };
+    if (joined.data.value.length === 0) return { source: "sample", items: local, fallbackReason: "User has 0 joined Teams" };
 
-    const channels = await graph<{ value: { id: string; displayName: string }[] }>(`/teams/${teamId}/channels?$select=id,displayName`);
-    if (!channels || channels.value.length === 0) return { source: "sample", items: local };
-    const preferredChannel =
-      channels.value.find((c) => /announcement/i.test(c.displayName)) ??
-      channels.value.find((c) => /^general$/i.test(c.displayName)) ??
-      channels.value[0];
-    channelId = preferredChannel.id;
-    channelLabel = `${preferredTeam.displayName} · ${preferredChannel.displayName}`;
+    const sortedTeams = [...joined.data.value].sort((a, b) => {
+      const aPref = /all\s*staff|announcement|itf/i.test(a.displayName) ? 0 : 1;
+      const bPref = /all\s*staff|announcement|itf/i.test(b.displayName) ? 0 : 1;
+      return aPref - bPref;
+    });
+
+    let lastReason = "No readable channels";
+    for (const team of sortedTeams.slice(0, 5)) {
+      const channels = await graphWithStatus<{ value: { id: string; displayName: string }[] }>(`/teams/${team.id}/channels?$select=id,displayName`);
+      if (!channels.data) {
+        lastReason = `channels HTTP ${channels.status} (${team.displayName})`;
+        continue;
+      }
+      if (channels.data.value.length === 0) {
+        lastReason = `0 channels in ${team.displayName}`;
+        continue;
+      }
+      const preferredChannel =
+        channels.data.value.find((c) => /announcement/i.test(c.displayName)) ??
+        channels.data.value.find((c) => /^general$/i.test(c.displayName)) ??
+        channels.data.value[0];
+
+      const msgs = await fetchChannelMessages(team.id, preferredChannel.id);
+      if (msgs.data) {
+        return {
+          source: "graph",
+          items: msgs.data.length > 0 ? msgs.data : local,
+          channelLabel: `${team.displayName} · ${preferredChannel.displayName}`
+        };
+      }
+      lastReason = `messages HTTP ${msgs.status} (${team.displayName} · ${preferredChannel.displayName})`;
+    }
+    return { source: "sample", items: local, fallbackReason: lastReason };
   }
 
+  const msgs = await fetchChannelMessages(teamId, channelId);
+  if (!msgs.data) return { source: "sample", items: local, fallbackReason: `messages HTTP ${msgs.status}` };
+  return { source: "graph", items: msgs.data.length > 0 ? msgs.data : local, channelLabel };
+}
+
+async function fetchChannelMessages(
+  teamId: string,
+  channelId: string
+): Promise<{ data: AnnouncementItem[] | null; status: number }> {
   type Msg = {
     id: string;
     subject: string | null;
@@ -122,10 +164,10 @@ export async function getTeamsAnnouncements(): Promise<{ source: Source; items: 
     body?: { content?: string };
     from?: { user?: { displayName?: string } };
   };
-  const msgs = await graph<{ value: Msg[] }>(`/teams/${teamId}/channels/${channelId}/messages?$top=10`);
-  if (!msgs) return { source: "sample", items: local };
+  const res = await graphWithStatus<{ value: Msg[] }>(`/teams/${teamId}/channels/${channelId}/messages?$top=10`);
+  if (!res.data) return { data: null, status: res.status };
 
-  const mapped: AnnouncementItem[] = msgs.value
+  const mapped: AnnouncementItem[] = res.data.value
     .filter((m) => m.messageType === "message" && (m.subject || stripHtml(m.body?.content ?? "")))
     .map((m) => {
       const text = stripHtml(m.body?.content ?? "");
@@ -151,5 +193,5 @@ export async function getTeamsAnnouncements(): Promise<{ source: Source; items: 
       };
     });
 
-  return { source: "graph", items: mapped.length > 0 ? mapped : local, channelLabel };
+  return { data: mapped, status: res.status };
 }

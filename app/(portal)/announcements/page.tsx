@@ -24,7 +24,10 @@ export default async function AnnouncementsPage() {
           <h1 style={{ margin: "8px 0 6px", fontSize: "clamp(28px, 3.4vw, 40px)" }}>
             Ina <b style={{ color: "var(--itf-blue-text)" }}>announcements</b><PhaseTag n={1} /><SampleTag show={feed.source === "sample"} />
           </h1>
-          <p className="itf-muted" style={{ margin: 0 }}>Company-wide notices from Microsoft Teams and management.</p>
+          <p className="itf-muted" style={{ margin: 0 }}>
+            Company-wide notices from Microsoft Teams and management.
+            {feed.fallbackReason ? ` (Teams fallback: ${feed.fallbackReason})` : ""}
+          </p>
         </div>
 
         {canPublish && <AnnouncementForm />}
