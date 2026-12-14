@@ -1,0 +1,191 @@
+// PHASE 2: Postgres schema for the ITF portal.
+// Install: npm i -D prisma && npm i @prisma/client ; then npx prisma migrate dev
+// Replace the functions in lib/store.ts with Prisma calls; keep their signatures.
+// Billing rule: every document is issued by Ina TechFM. `brand` only chooses the look (ITF or ISW).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Brand { ITF ISW }
+enum LeaveType { CL SL EL LOP }
+enum Status { PENDING APPROVED DECLINED CANCELLED }
+enum ProposalStatus { DRAFT SENT ACCEPTED EXPIRED WITHDRAWN }
+enum DocType { PROFORMA TAX CREDIT_NOTE }
+enum InvoiceStatus { DRAFT FINANCE_CHECK ISSUED CANCELLED }
+
+model Employee {
+  id          String   @id @default(cuid())
+  entraOid    String   @unique            // Entra object id from the token
+  email       String   @unique
+  name        String
+  department  String?
+  city        String?
+  managerId   String?
+  manager     Employee?  @relation("Reports", fields: [managerId], references: [id])
+  reports     Employee[] @relation("Reports")
+  birthday    DateTime?                   // month/day only shown
+  joinedOn    DateTime?
+  leaves      LeaveRequest[]
+  balances    LeaveBalance[]
+  punches     AttendancePunch[]
+  kras        Kra[]
+  createdAt   DateTime @default(now())
+}
+
+model LeaveBalance {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  year       Int
+  type       LeaveType
+  opening    Decimal   @db.Decimal(5, 1)
+  taken      Decimal   @db.Decimal(5, 1) @default(0)
+  @@unique([employeeId, year, type])
+}
+
+model LeaveRequest {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  type       LeaveType
+  from       DateTime
+  to         DateTime
+  days       Decimal   @db.Decimal(4, 1)
+  reason     String?
+  status     Status    @default(PENDING)
+  decidedBy  String?
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model AttendancePunch {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  day        DateTime @db.Date
+  inAt       DateTime?
+  outAt      DateTime?
+  inLat      Float?
+  inLng      Float?
+  siteCode   String?                       // geofenced site, for site staff
+  source     String   @default("portal")   // portal | biometric import
+  @@unique([employeeId, day])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  tag       String                        // NEW | ACTION | INFO
+  title     String
+  body      String
+  author    String
+  audience  String   @default("all")      // all | group id
+  pinned    Boolean  @default(false)
+  publishAt DateTime @default(now())
+  expiresAt DateTime?
+}
+
+model PolicyAck {
+  id         String   @id @default(cuid())
+  employeeId String
+  policyId   String                       // SharePoint item id
+  version    String
+  ackedAt    DateTime @default(now())
+  @@unique([employeeId, policyId, version])
+}
+
+model Kra {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  period     String                       // e.g. FY26-27-Q3
+  name       String
+  weight     Int
+  selfScore  Int?
+  mgrScore   Int?
+  progress   Int      @default(0)
+}
+
+model Nomination {
+  id          String   @id @default(cuid())
+  month       String                      // 2026-11
+  nomineeId   String
+  nominatedBy String
+  reason      String
+  votes       Int      @default(0)
+  winner      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+model Proposal {
+  id         String         @id @default(cuid())
+  slug       String         @unique       // unguessable, e.g. nanoid(16)
+  number     String         @unique       // ITF/PR/26-27/0001
+  brand      Brand                        // look only; issuer is always Ina TechFM
+  client     String
+  site       String
+  status     ProposalStatus @default(DRAFT)
+  data       Json                         // scope, lines, terms, photos (see data/proposals/*.json)
+  ownerEmail String
+  sentAt     DateTime?
+  validUntil DateTime?
+  acceptance Acceptance?
+  createdAt  DateTime       @default(now())
+}
+
+model Acceptance {
+  id          String   @id @default(cuid())
+  proposalId  String   @unique
+  proposal    Proposal @relation(fields: [proposalId], references: [id])
+  name        String
+  designation String
+  company     String
+  gstin       String?
+  email       String
+  mobile      String
+  ip          String
+  userAgent   String?
+  pdfUrl      String?
+  at          DateTime @default(now())
+}
+
+model NumberSeries {
+  key   String @id                         // "ITF/PI/26-27"
+  last  Int    @default(0)                  // increment inside a transaction; never reuse
+}
+
+model Invoice {
+  id           String        @id @default(cuid())
+  number       String        @unique
+  type         DocType
+  brand        Brand
+  status       InvoiceStatus @default(DRAFT)
+  client       String
+  clientGstin  String?
+  placeOfSupply String
+  lines        Json
+  taxable      Decimal       @db.Decimal(14, 2)
+  taxTotal     Decimal       @db.Decimal(14, 2)
+  total        Decimal       @db.Decimal(14, 2)
+  irn          String?                     // from IRP via GSP, B2B tax invoices
+  qrPayload    String?
+  proposalId   String?
+  createdBy    String
+  issuedBy     String?
+  issuedAt     DateTime?
+  createdAt    DateTime      @default(now())
+}
+
+model AuditLog {
+  id     String   @id @default(cuid())
+  at     DateTime @default(now())
+  who    String
+  action String                           // approval.approved, invoice.issued, proposal.accepted ...
+  ref    String
+  meta   Json?
+}

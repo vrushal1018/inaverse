@@ -1,0 +1,40 @@
+{
+  "slug": "itf-sample-7f3k9q2m",
+  "template": "ITF",
+  "number": "ITF/PR/26-27/0001",
+  "date": "2026-12-11",
+  "validDays": 30,
+  "client": "[Client name]",
+  "title": ["Technical facility", "management."],
+  "site": "[Site name], [address, city]. Engineering manpower and maintenance, 24×7.",
+  "photos": [
+    { "src": "", "caption": "[Caption: e.g. plant room]" },
+    { "src": "", "caption": "[Caption: e.g. electrical panel room]" },
+    { "src": "", "caption": "[Caption: e.g. chiller yard]" },
+    { "src": "", "caption": "[Caption: e.g. pump room]" }
+  ],
+  "visitNote": "Photos taken on our site visit of [date].",
+  "scope": [
+    { "title": "Shift coverage", "text": "[24×7 / general shift] engineers and technicians on site, with relievers." },
+    { "title": "Planned maintenance", "text": "PPM calendar for HVAC, electrical, plumbing and fire systems, with checklists." },
+    { "title": "Breakdowns", "text": "Response within [time] and escalation to our regional engineers." },
+    { "title": "Reports", "text": "Daily logs and a monthly report with energy, tickets and PPM status." }
+  ],
+  "lines": [
+    { "role": "Facility supervisor", "shift": "General", "headcount": 1, "rate": 38000 },
+    { "role": "HVAC technician", "shift": "3 shifts", "headcount": 3, "rate": 26000 },
+    { "role": "Electrician", "shift": "3 shifts", "headcount": 3, "rate": 24000 },
+    { "role": "Plumber", "shift": "General", "headcount": 1, "rate": 22000 }
+  ],
+  "gstPct": 18,
+  "quoteNote": "Sample figures for layout. Rates include statutory wages, PF, ESIC and bonus. GST at 18% is added on each monthly invoice.",
+  "terms": [
+    "This proposal is valid for 30 days from its date.",
+    "The contract runs for [12] months from the start date and renews by mutual agreement.",
+    "Invoices are raised monthly by Ina TechFM Global Solution Pvt. Ltd. and paid within [15] days.",
+    "GST and any new statutory levy are charged as applicable.",
+    "Ina TechFM is the employer of all deployed staff and meets minimum wages, PF, ESIC and labour law.",
+    "Either side may end the contract with [30] days' written notice.",
+    "Materials, spares and consumables are billed at actuals unless included above."
+  ]
+}

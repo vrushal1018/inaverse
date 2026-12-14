@@ -1,0 +1,31 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "00000000-0000-0000-0000-000000000000",
+  "developer": {
+    "name": "Ina TechFM Global Solution Pvt. Ltd.",
+    "websiteUrl": "https://inatechfm.com",
+    "privacyUrl": "https://inatechfm.com/privacy",
+    "termsOfUseUrl": "https://inatechfm.com/terms"
+  },
+  "name": {
+    "short": "ITF Portal",
+    "full": "Ina TechFM Employee Portal"
+  },
+  "description": {
+    "short": "Mail, leave, policies, proposals and invoices for Ina TechFM and ISW.",
+    "full": "Ina TechFM employee portal for attendance, leave, announcements, policies, client proposals, and proforma/tax invoices."
+  },
+  "accentColor": "#2495D3",
+  "staticTabs": [
+    {
+      "entityId": "itf-portal-home",
+      "name": "Home",
+      "contentUrl": "https://portal.inatechfm.com/",
+      "websiteUrl": "https://portal.inatechfm.com/",
+      "scopes": ["personal"]
+    }
+  ],
+  "validDomains": ["portal.inatechfm.com", "login.microsoftonline.com"]
+}

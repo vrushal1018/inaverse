@@ -1,0 +1,9 @@
+{
+  "name": "Ina TechFM Employee Portal",
+  "short_name": "ITF Portal",
+  "description": "Ina TechFM and Ina SpaceWorks employee portal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F9",
+  "theme_color": "#2495D3"
+}
