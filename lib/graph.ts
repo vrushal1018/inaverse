@@ -118,7 +118,8 @@ export async function getTeamsAnnouncements(): Promise<{
     });
 
     let lastReason = "No readable channels";
-    for (const team of sortedTeams.slice(0, 5)) {
+    let emptyMatch: { channelLabel: string } | undefined;
+    for (const team of sortedTeams.slice(0, 8)) {
       const channels = await graphWithStatus<{ value: { id: string; displayName: string }[] }>(`/teams/${team.id}/channels?$select=id,displayName`);
       if (!channels.data) {
         lastReason = `channels HTTP ${channels.status} (${team.displayName})`;
@@ -128,20 +129,25 @@ export async function getTeamsAnnouncements(): Promise<{
         lastReason = `0 channels in ${team.displayName}`;
         continue;
       }
-      const preferredChannel =
-        channels.data.value.find((c) => /announcement/i.test(c.displayName)) ??
-        channels.data.value.find((c) => /^general$/i.test(c.displayName)) ??
-        channels.data.value[0];
-
-      const msgs = await fetchChannelMessages(team.id, preferredChannel.id);
-      if (msgs.data) {
-        return {
-          source: "graph",
-          items: msgs.data.length > 0 ? msgs.data : local,
-          channelLabel: `${team.displayName} · ${preferredChannel.displayName}`
-        };
+      const sortedChannels = [...channels.data.value].sort((a, b) => {
+        const rank = (name: string) => (/announcement/i.test(name) ? 0 : /^general$/i.test(name) ? 1 : 2);
+        return rank(a.displayName) - rank(b.displayName);
+      });
+      for (const ch of sortedChannels.slice(0, 4)) {
+        const msgs = await fetchChannelMessages(team.id, ch.id);
+        if (!msgs.data) {
+          lastReason = `messages HTTP ${msgs.status} (${team.displayName} · ${ch.displayName})`;
+          continue;
+        }
+        const label = `${team.displayName} · ${ch.displayName}`;
+        if (msgs.data.length > 0) {
+          return { source: "graph", items: msgs.data, channelLabel: label };
+        }
+        if (!emptyMatch) emptyMatch = { channelLabel: label };
       }
-      lastReason = `messages HTTP ${msgs.status} (${team.displayName} · ${preferredChannel.displayName})`;
+    }
+    if (emptyMatch) {
+      return { source: "graph", items: local, channelLabel: emptyMatch.channelLabel };
     }
     return { source: "sample", items: local, fallbackReason: lastReason };
   }
