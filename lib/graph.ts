@@ -25,7 +25,10 @@ async function graph<T>(path: string): Promise<T | null> {
     headers: { Authorization: `Bearer ${token}`, Prefer: 'outlook.timezone="India Standard Time"' },
     cache: "no-store"
   });
-  if (!res.ok) return null;
+  if (!res.ok) {
+    console.warn(`[graph] ${res.status} on ${path.split("?")[0]}`);
+    return null;
+  }
   return res.json() as Promise<T>;
 }
 

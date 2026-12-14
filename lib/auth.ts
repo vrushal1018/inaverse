@@ -14,6 +14,7 @@ export const GRAPH_SCOPES = [
   "Mail.ReadBasic",
   "Calendars.Read",
   "Team.ReadBasic.All",
+  "Channel.ReadBasic.All",
   "ChannelMessage.Read.All",
   "Sites.Read.All"
 ].join(" ");
