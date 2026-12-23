@@ -172,7 +172,7 @@ export async function getTeamsAnnouncements(): Promise<{
   channelLabel?: string;
   fallbackReason?: string;
 }> {
-  const local = listAnnouncements();
+  const local = await listAnnouncements();
   if (MOCK) return { source: "sample", items: local, fallbackReason: "MOCK_MODE is enabled" };
 
   let teamId = process.env.TEAMS_ANNOUNCEMENTS_TEAM_ID?.trim();

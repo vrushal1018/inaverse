@@ -11,9 +11,11 @@ export const metadata = { title: "Leave" };
 
 export default async function LeavePage() {
   const s = (await getSession())!;
-  const me = await getMe(s.user.name);
-  const balances = getLeaveBalances(s.user.email);
-  const requests = listLeaveRequests(s.user.email);
+  const [me, balances, requests] = await Promise.all([
+    getMe(s.user.name),
+    getLeaveBalances(s.user.email),
+    listLeaveRequests(s.user.email)
+  ]);
 
   return (
     <>

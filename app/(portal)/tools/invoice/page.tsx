@@ -13,8 +13,7 @@ export const metadata = { title: "Proforma and tax invoice" };
 
 export default async function InvoicePage() {
   const s = (await getSession())!;
-  const me = await getMe(s.user.name);
-  const invoices = listInvoices();
+  const [me, invoices] = await Promise.all([getMe(s.user.name), listInvoices()]);
   const canIssue = can(s.user.roles, "finance", "admin");
   return (
     <>

@@ -11,8 +11,7 @@ export const metadata = { title: "Policies" };
 
 export default async function PoliciesPage() {
   const s = (await getSession())!;
-  const me = await getMe(s.user.name);
-  const policies = listPolicies(s.user.email);
+  const [me, policies] = await Promise.all([getMe(s.user.name), listPolicies(s.user.email)]);
   const pendingCount = policies.filter((p) => p.mustAck && !p.ackedAt).length;
 
   return (

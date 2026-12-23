@@ -1,10 +1,12 @@
 /**
- * In-memory store so the portal runs with no database.
- * PHASE 2: replace each function with Prisma calls (see prisma/schema.prisma). Keep the same signatures.
- * Data here is lost on restart and is not shared between server instances.
+ * Portal data store.
+ * Uses Supabase Postgres via Prisma when DATABASE_URL is configured;
+ * falls back to an in-memory store for zero-config local dev and unit tests.
  */
+import type { PrismaClient } from "@prisma/client";
 import { formatNumber, type DocType } from "./invoice";
 import type { ItfProposal } from "./proposals";
+import { getPrisma } from "./prisma";
 import * as sample from "../data/sample";
 
 export type Approval = {
@@ -139,12 +141,93 @@ const db: DB =
     rateLimits: new Map()
   });
 
-export const audit = (who: string, action: string, ref: string) =>
+async function ensureEmployee(prisma: PrismaClient, email: string, name?: string) {
+  const existing = await prisma.employee.findUnique({ where: { email } });
+  if (existing) return existing;
+  const display = name || email.split("@")[0];
+  const created = await prisma.employee.create({
+    data: {
+      entraOid: email,
+      email,
+      name: display
+    }
+  });
+  const year = new Date().getFullYear();
+  await prisma.leaveBalance.createMany({
+    data: [
+      { employeeId: created.id, year, type: "CL", opening: 6, taken: 2 },
+      { employeeId: created.id, year, type: "SL", opening: 6, taken: 1 },
+      { employeeId: created.id, year, type: "EL", opening: 10, taken: 5 }
+    ],
+    skipDuplicates: true
+  });
+  return created;
+}
+
+export async function audit(who: string, action: string, ref: string) {
+  const prisma = getPrisma();
+  if (prisma) {
+    await prisma.auditLog.create({ data: { who, action, ref } });
+    return;
+  }
   db.audit.push({ at: new Date().toISOString(), who, action, ref });
+}
 
-export const listPendingApprovals = () => db.approvals.filter((a) => a.status === "pending");
+export async function listPendingApprovals(): Promise<Approval[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.portalApproval.findMany({
+      where: { status: "pending" },
+      orderBy: { createdAt: "desc" }
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      kind: r.kind as Approval["kind"],
+      initials: r.initials,
+      title: r.title,
+      detail: r.detail,
+      status: r.status as Approval["status"],
+      decidedBy: r.decidedBy ?? undefined,
+      refId: r.refId ?? undefined
+    }));
+  }
+  return db.approvals.filter((a) => a.status === "pending");
+}
 
-export function decideApproval(id: string, decision: "approved" | "declined", who: string) {
+export async function decideApproval(id: string, decision: "approved" | "declined", who: string): Promise<Approval | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.portalApproval.findUnique({ where: { id } });
+    if (!row || row.status !== "pending") return null;
+    const updated = await prisma.portalApproval.update({
+      where: { id },
+      data: { status: decision, decidedBy: who }
+    });
+    if (updated.kind === "leave" && updated.refId) {
+      const lr = await prisma.leaveRequest.update({
+        where: { id: updated.refId },
+        data: { status: decision === "approved" ? "APPROVED" : "DECLINED", decidedBy: who, decidedAt: new Date() }
+      });
+      if (decision === "approved" && lr.type !== "LOP") {
+        const year = lr.from.getFullYear();
+        await prisma.leaveBalance.updateMany({
+          where: { employeeId: lr.employeeId, year, type: lr.type },
+          data: { taken: { increment: lr.days } }
+        });
+      }
+    }
+    await audit(who, `approval.${decision}`, id);
+    return {
+      id: updated.id,
+      kind: updated.kind as Approval["kind"],
+      initials: updated.initials,
+      title: updated.title,
+      detail: updated.detail,
+      status: updated.status as Approval["status"],
+      decidedBy: updated.decidedBy ?? undefined,
+      refId: updated.refId ?? undefined
+    };
+  }
   const a = db.approvals.find((x) => x.id === id);
   if (!a || a.status !== "pending") return null;
   a.status = decision;
@@ -153,20 +236,81 @@ export function decideApproval(id: string, decision: "approved" | "declined", wh
     const lr = db.leaveRequests.find((r) => r.id === a.refId);
     if (lr) lr.status = decision;
   }
-  audit(who, `approval.${decision}`, id);
+  await audit(who, `approval.${decision}`, id);
   return a;
 }
 
 export const istDay = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 export const todayKey = (user: string, d = new Date()) => `${user}:${istDay(d)}`;
 
-export function getPunch(user: string): Punch {
+export async function getPunch(user: string): Promise<Punch> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const emp = await ensureEmployee(prisma, user);
+    const day = new Date(`${istDay()}T00:00:00.000Z`);
+    const row = await prisma.attendancePunch.findUnique({
+      where: { employeeId_day: { employeeId: emp.id, day } }
+    });
+    const sessions = Array.isArray(row?.sessions) ? (row.sessions as unknown as PunchSession[]) : [];
+    const last = sessions[sessions.length - 1];
+    return {
+      in: last?.in ?? row?.inAt?.toISOString(),
+      out: last?.out ?? row?.outAt?.toISOString(),
+      sessions
+    };
+  }
   const sessions = db.punches.get(todayKey(user)) ?? [];
   const last = sessions[sessions.length - 1];
   return { in: last?.in, out: last?.out, sessions };
 }
 
-export function togglePunch(user: string, at = new Date().toISOString(), coords?: { lat?: number; lng?: number }): Punch {
+export async function togglePunch(
+  user: string,
+  at = new Date().toISOString(),
+  coords?: { lat?: number; lng?: number }
+): Promise<Punch> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const emp = await ensureEmployee(prisma, user);
+    const dayStr = istDay(new Date(at));
+    const day = new Date(`${dayStr}T00:00:00.000Z`);
+    const existing = await prisma.attendancePunch.findUnique({
+      where: { employeeId_day: { employeeId: emp.id, day } }
+    });
+    const sessions = Array.isArray(existing?.sessions)
+      ? [...(existing.sessions as unknown as PunchSession[])]
+      : [];
+    const last = sessions[sessions.length - 1];
+    let action: string;
+    if (!last || last.out) {
+      sessions.push({ in: at, lat: coords?.lat, lng: coords?.lng });
+      action = "attendance.in";
+    } else {
+      sessions[sessions.length - 1] = { ...last, out: at };
+      action = "attendance.out";
+    }
+    const current = sessions[sessions.length - 1];
+    await prisma.attendancePunch.upsert({
+      where: { employeeId_day: { employeeId: emp.id, day } },
+      create: {
+        employeeId: emp.id,
+        day,
+        inAt: new Date(current.in),
+        outAt: current.out ? new Date(current.out) : null,
+        inLat: coords?.lat,
+        inLng: coords?.lng,
+        sessions: sessions as unknown as object[]
+      },
+      update: {
+        inAt: new Date(current.in),
+        outAt: current.out ? new Date(current.out) : null,
+        sessions: sessions as unknown as object[]
+      }
+    });
+    await audit(user, action, `${user}:${dayStr}`);
+    return { in: current.in, out: current.out, sessions };
+  }
+
   const k = todayKey(user, new Date(at));
   const sessions = [...(db.punches.get(k) ?? [])];
   const last = sessions[sessions.length - 1];
@@ -179,22 +323,144 @@ export function togglePunch(user: string, at = new Date().toISOString(), coords?
     action = "attendance.out";
   }
   db.punches.set(k, sessions);
-  audit(user, action, k);
+  await audit(user, action, k);
   const current = sessions[sessions.length - 1];
   return { in: current?.in, out: current?.out, sessions };
 }
 
-export const getAcceptance = (slug: string) => db.acceptances.get(slug);
+export async function getAcceptance(slug: string): Promise<Acceptance | undefined> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const prop = await prisma.proposal.findUnique({
+      where: { slug },
+      include: { acceptance: true }
+    });
+    if (!prop?.acceptance) return undefined;
+    const a = prop.acceptance;
+    return {
+      slug,
+      name: a.name,
+      designation: a.designation,
+      company: a.company,
+      gstin: a.gstin ?? undefined,
+      email: a.email,
+      mobile: a.mobile,
+      at: a.at.toISOString(),
+      ip: a.ip
+    };
+  }
+  return db.acceptances.get(slug);
+}
 
-export function accept(a: Acceptance) {
+export async function accept(a: Acceptance): Promise<Acceptance | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const res = await prisma.$transaction(async (tx) => {
+      let prop = await tx.proposal.findUnique({
+        where: { slug: a.slug },
+        include: { acceptance: true }
+      });
+      if (prop?.acceptance) return null;
+      if (!prop) {
+        prop = await tx.proposal.create({
+          data: {
+            slug: a.slug,
+            number: `ITF/PR/${a.slug.slice(0, 8)}`,
+            brand: "ITF",
+            client: a.company,
+            site: "Client site",
+            status: "ACCEPTED",
+            data: {},
+            ownerEmail: a.email
+          },
+          include: { acceptance: true }
+        });
+      } else {
+        await tx.proposal.update({ where: { id: prop.id }, data: { status: "ACCEPTED" } });
+      }
+      await tx.acceptance.create({
+        data: {
+          proposalId: prop.id,
+          name: a.name,
+          designation: a.designation,
+          company: a.company,
+          gstin: a.gstin,
+          email: a.email,
+          mobile: a.mobile,
+          ip: a.ip,
+          at: new Date(a.at)
+        }
+      });
+      await tx.auditLog.create({
+        data: { who: a.email, action: "proposal.accepted", ref: a.slug }
+      });
+      return a;
+    });
+    return res;
+  }
+
   if (db.acceptances.has(a.slug)) return null; // proposals lock after acceptance
   db.acceptances.set(a.slug, a);
-  audit(a.email, "proposal.accepted", a.slug);
+  await audit(a.email, "proposal.accepted", a.slug);
   return a;
 }
 
 /** Reserve the next number in the series. Numbers are never reused, even if a draft is abandoned. */
-export function createInvoiceDraft(type: DocType, createdBy: string, payload: unknown) {
+export async function createInvoiceDraft(type: DocType, createdBy: string, payload: unknown): Promise<InvoiceDraft> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const key = formatNumber(type, 0).slice(0, -5);
+    const p = (payload ?? {}) as {
+      brandLine?: "ITF" | "ISW";
+      client?: string;
+      clientGstin?: string;
+      placeOfSupply?: string;
+      lines?: { amount: number }[];
+    };
+    const taxable = (p.lines ?? []).reduce((s, l) => s + Number(l.amount || 0), 0);
+    const taxTotal = Math.round(taxable * 18) / 100;
+    const total = taxable + taxTotal;
+
+    const inv = await prisma.$transaction(async (tx) => {
+      const series = await tx.numberSeries.upsert({
+        where: { key },
+        create: { key, last: 1 },
+        update: { last: { increment: 1 } }
+      });
+      const num = formatNumber(type, series.last);
+      const created = await tx.invoice.create({
+        data: {
+          number: num,
+          type,
+          brand: p.brandLine === "ISW" ? "ISW" : "ITF",
+          status: "FINANCE_CHECK",
+          client: p.client ?? "Client",
+          clientGstin: p.clientGstin || null,
+          placeOfSupply: p.placeOfSupply ?? "27",
+          lines: (p.lines ?? []) as unknown as object[],
+          taxable,
+          taxTotal,
+          total,
+          createdBy
+        }
+      });
+      await tx.auditLog.create({
+        data: { who: createdBy, action: "invoice.sent_to_finance", ref: num }
+      });
+      return created;
+    });
+
+    return {
+      id: inv.id,
+      number: inv.number,
+      type: inv.type as DocType,
+      status: "finance_check",
+      createdBy: inv.createdBy,
+      payload,
+      createdAt: inv.createdAt.toISOString()
+    };
+  }
+
   const key = formatNumber(type, 0).slice(0, -5);
   db.seq[key] = (db.seq[key] ?? 0) + 1;
   const inv: InvoiceDraft = {
@@ -207,25 +473,106 @@ export function createInvoiceDraft(type: DocType, createdBy: string, payload: un
     createdAt: new Date().toISOString()
   };
   db.invoices.unshift(inv);
-  audit(createdBy, "invoice.sent_to_finance", inv.number);
+  await audit(createdBy, "invoice.sent_to_finance", inv.number);
   return inv;
 }
 
-export const listInvoices = () => db.invoices;
+export async function listInvoices(): Promise<InvoiceDraft[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.invoice.findMany({ orderBy: { createdAt: "desc" }, take: 50 });
+    return rows.map((r) => ({
+      id: r.id,
+      number: r.number,
+      type: r.type as DocType,
+      status: r.status === "ISSUED" ? "issued" : r.status === "FINANCE_CHECK" ? "finance_check" : "draft",
+      createdBy: r.createdBy,
+      issuedBy: r.issuedBy ?? undefined,
+      issuedAt: r.issuedAt?.toISOString(),
+      payload: { client: r.client, lines: r.lines },
+      createdAt: r.createdAt.toISOString()
+    }));
+  }
+  return db.invoices;
+}
 
-export function issueInvoice(id: string, who: string) {
+export async function issueInvoice(id: string, who: string): Promise<InvoiceDraft | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const existing = await prisma.invoice.findUnique({ where: { id } });
+    if (!existing || existing.status === "ISSUED") return null;
+    const updated = await prisma.invoice.update({
+      where: { id },
+      data: { status: "ISSUED", issuedBy: who, issuedAt: new Date() }
+    });
+    await audit(who, "invoice.issued", updated.number);
+    return {
+      id: updated.id,
+      number: updated.number,
+      type: updated.type as DocType,
+      status: "issued",
+      createdBy: updated.createdBy,
+      issuedBy: updated.issuedBy ?? undefined,
+      issuedAt: updated.issuedAt?.toISOString(),
+      payload: { client: updated.client, lines: updated.lines },
+      createdAt: updated.createdAt.toISOString()
+    };
+  }
   const inv = db.invoices.find((x) => x.id === id);
   if (!inv || inv.status === "issued") return null;
   inv.status = "issued";
   inv.issuedBy = who;
   inv.issuedAt = new Date().toISOString();
-  audit(who, "invoice.issued", inv.number);
+  await audit(who, "invoice.issued", inv.number);
   return inv;
 }
 
-export const listAnnouncements = () => db.announcements;
+export async function listAnnouncements(): Promise<AnnouncementItem[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.announcement.findMany({ orderBy: { publishAt: "desc" }, take: 20 });
+    if (rows.length === 0) return db.announcements;
+    return rows.map((r) => {
+      const tag = (r.tag === "NEW" || r.tag === "ACTION" ? r.tag : "INFO") as AnnouncementItem["tag"];
+      const dateStr = r.publishAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+      return {
+        id: r.id,
+        tag,
+        tone: tag.toLowerCase() as AnnouncementItem["tone"],
+        title: r.title,
+        body: r.body,
+        meta: `${r.author} · ${dateStr}`,
+        pinned: r.pinned,
+        publishAt: r.publishAt.toISOString()
+      };
+    });
+  }
+  return db.announcements;
+}
 
-export function createAnnouncement(input: { tag: "NEW" | "ACTION" | "INFO"; title: string; body: string; author: string }) {
+export async function createAnnouncement(input: { tag: "NEW" | "ACTION" | "INFO"; title: string; body: string; author: string }): Promise<AnnouncementItem> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const created = await prisma.announcement.create({
+      data: {
+        tag: input.tag,
+        title: input.title,
+        body: input.body,
+        author: input.author
+      }
+    });
+    await audit(input.author, "announcement.created", created.id);
+    const dateStr = created.publishAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+    return {
+      id: created.id,
+      tag: input.tag,
+      tone: input.tag.toLowerCase() as AnnouncementItem["tone"],
+      title: created.title,
+      body: created.body,
+      meta: `${created.author} · ${dateStr}`,
+      publishAt: created.publishAt.toISOString()
+    };
+  }
   const tone = input.tag.toLowerCase() as "new" | "action" | "info";
   const dateStr = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
   const item: AnnouncementItem = {
@@ -238,28 +585,64 @@ export function createAnnouncement(input: { tag: "NEW" | "ACTION" | "INFO"; titl
     publishAt: new Date().toISOString()
   };
   db.announcements.unshift(item);
-  audit(input.author, "announcement.created", item.id);
+  await audit(input.author, "announcement.created", item.id);
   return item;
 }
 
-export function listPolicies(userEmail: string): PolicyItem[] {
+export async function listPolicies(userEmail: string): Promise<PolicyItem[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const emp = await ensureEmployee(prisma, userEmail);
+    const acks = await prisma.policyAck.findMany({ where: { employeeId: emp.id } });
+    const ackMap = new Map(acks.map((a) => [`${a.policyId}:${a.version}`, a.ackedAt.toISOString()]));
+    return db.policies.map((p) => ({
+      ...p,
+      ackedAt: ackMap.get(`${p.id}:${p.version}`)
+    }));
+  }
   return db.policies.map((p) => ({
     ...p,
     ackedAt: db.policyAcks.get(`${userEmail}:${p.id}:${p.version}`)
   }));
 }
 
-export function ackPolicy(userEmail: string, policyId: string) {
+export async function ackPolicy(userEmail: string, policyId: string): Promise<PolicyItem | null> {
   const p = db.policies.find((x) => x.id === policyId);
   if (!p) return null;
+  const prisma = getPrisma();
+  if (prisma) {
+    const emp = await ensureEmployee(prisma, userEmail);
+    const row = await prisma.policyAck.upsert({
+      where: { employeeId_policyId_version: { employeeId: emp.id, policyId: p.id, version: p.version } },
+      create: { employeeId: emp.id, policyId: p.id, version: p.version },
+      update: {}
+    });
+    await audit(userEmail, "policy.acked", `${p.id}@${p.version}`);
+    return { ...p, ackedAt: row.ackedAt.toISOString() };
+  }
   const key = `${userEmail}:${p.id}:${p.version}`;
   const at = db.policyAcks.get(key) ?? new Date().toISOString();
   db.policyAcks.set(key, at);
-  audit(userEmail, "policy.acked", `${p.id}@${p.version}`);
+  await audit(userEmail, "policy.acked", `${p.id}@${p.version}`);
   return { ...p, ackedAt: at };
 }
 
-export function getLeaveBalances(userEmail: string): LeaveBalanceItem[] {
+export async function getLeaveBalances(userEmail: string): Promise<LeaveBalanceItem[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const emp = await ensureEmployee(prisma, userEmail);
+    const year = new Date().getFullYear();
+    const rows = await prisma.leaveBalance.findMany({ where: { employeeId: emp.id, year } });
+    const labels: Record<string, string> = { CL: "Casual Leave", SL: "Sick Leave", EL: "Earned Leave" };
+    return rows
+      .filter((r) => r.type in labels)
+      .map((r) => ({
+        type: r.type as LeaveType,
+        label: labels[r.type] ?? r.type,
+        opening: Number(r.opening),
+        taken: Number(r.taken)
+      }));
+  }
   const takenByType: Record<LeaveType, number> = { CL: 2, SL: 1, EL: 5, LOP: 0 };
   for (const r of db.leaveRequests) {
     if (r.user === userEmail && r.status === "approved") {
@@ -273,14 +656,72 @@ export function getLeaveBalances(userEmail: string): LeaveBalanceItem[] {
   ];
 }
 
-export const listLeaveRequests = (userEmail: string) =>
-  db.leaveRequests.filter((r) => r.user === userEmail);
+export async function listLeaveRequests(userEmail: string): Promise<LeaveRequestItem[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const emp = await ensureEmployee(prisma, userEmail);
+    const rows = await prisma.leaveRequest.findMany({
+      where: { employeeId: emp.id },
+      orderBy: { createdAt: "desc" }
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      user: userEmail,
+      type: r.type as LeaveType,
+      from: r.from.toISOString().slice(0, 10),
+      to: r.to.toISOString().slice(0, 10),
+      days: Number(r.days),
+      reason: r.reason ?? "",
+      status: r.status.toLowerCase() as LeaveRequestItem["status"],
+      createdAt: r.createdAt.toISOString()
+    }));
+  }
+  return db.leaveRequests.filter((r) => r.user === userEmail);
+}
 
-export function applyLeave(
+export async function applyLeave(
   userEmail: string,
   userName: string,
   input: { type: LeaveType; from: string; to: string; days: number; reason: string }
-) {
+): Promise<LeaveRequestItem> {
+  const initials = userName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "ST";
+  const prisma = getPrisma();
+  if (prisma) {
+    const emp = await ensureEmployee(prisma, userEmail, userName);
+    const lr = await prisma.leaveRequest.create({
+      data: {
+        employeeId: emp.id,
+        type: input.type,
+        from: new Date(`${input.from}T00:00:00Z`),
+        to: new Date(`${input.to}T00:00:00Z`),
+        days: input.days,
+        reason: input.reason || null
+      }
+    });
+    await prisma.portalApproval.create({
+      data: {
+        kind: "leave",
+        initials,
+        title: `${userName} · ${input.days} day${input.days === 1 ? "" : "s"} ${input.type}`,
+        detail: `${input.from} to ${input.to} · ${input.reason || "No reason specified"}`,
+        status: "pending",
+        refId: lr.id
+      }
+    });
+    await audit(userEmail, "leave.applied", lr.id);
+    return {
+      id: lr.id,
+      user: userEmail,
+      type: lr.type as LeaveType,
+      from: input.from,
+      to: input.to,
+      days: Number(lr.days),
+      reason: lr.reason ?? "",
+      status: "pending",
+      createdAt: lr.createdAt.toISOString()
+    };
+  }
+
   const lr: LeaveRequestItem = {
     id: crypto.randomUUID(),
     user: userEmail,
@@ -289,7 +730,6 @@ export function applyLeave(
     createdAt: new Date().toISOString()
   };
   db.leaveRequests.unshift(lr);
-  const initials = userName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "ST";
   db.approvals.unshift({
     id: `apr-${lr.id}`,
     kind: "leave",
@@ -299,17 +739,31 @@ export function applyLeave(
     status: "pending",
     refId: lr.id
   });
-  audit(userEmail, "leave.applied", lr.id);
+  await audit(userEmail, "leave.applied", lr.id);
   return lr;
 }
 
-export function requestTeamWorkspace(
+export async function requestTeamWorkspace(
   userEmail: string,
   userName: string,
   input: { dept: string; city: string; purpose: string; kind: "team" | "workspace" }
 ) {
-  const id = `tm-${crypto.randomUUID().slice(0, 8)}`;
   const teamName = `${input.dept} · ${input.city} · ${input.purpose}`;
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.portalApproval.create({
+      data: {
+        kind: "team",
+        initials: input.dept.slice(0, 3).toUpperCase(),
+        title: `${input.kind === "team" ? "New Team" : "Workspace"}: ${teamName}`,
+        detail: `Requested by ${userName} (${userEmail})`,
+        status: "pending"
+      }
+    });
+    await audit(userEmail, `teams.${input.kind}_requested`, row.id);
+    return { id: row.id, teamName };
+  }
+  const id = `tm-${crypto.randomUUID().slice(0, 8)}`;
   db.approvals.unshift({
     id,
     kind: "team",
@@ -318,18 +772,61 @@ export function requestTeamWorkspace(
     detail: `Requested by ${userName} (${userEmail})`,
     status: "pending"
   });
-  audit(userEmail, `teams.${input.kind}_requested`, id);
+  await audit(userEmail, `teams.${input.kind}_requested`, id);
   return { id, teamName };
 }
 
-export function saveProposal(p: ItfProposal) {
+export async function saveProposal(p: ItfProposal): Promise<ItfProposal> {
+  const prisma = getPrisma();
+  if (prisma) {
+    await prisma.proposal.upsert({
+      where: { slug: p.slug },
+      create: {
+        slug: p.slug,
+        number: p.number,
+        brand: p.template,
+        client: p.client,
+        site: p.site,
+        status: "DRAFT",
+        data: p as unknown as object,
+        ownerEmail: "portal@inatechfm.com"
+      },
+      update: {
+        client: p.client,
+        site: p.site,
+        data: p as unknown as object
+      }
+    });
+    await audit("portal", "proposal.created", p.slug);
+    return p;
+  }
   db.proposals.set(p.slug, p);
-  audit("portal", "proposal.created", p.slug);
+  await audit("portal", "proposal.created", p.slug);
   return p;
 }
 
-export const getStoredProposal = (slug: string) => db.proposals.get(slug);
-export const listStoredProposals = () => Array.from(db.proposals.values());
+export async function getStoredProposal(slug: string): Promise<ItfProposal | undefined> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.proposal.findUnique({ where: { slug } });
+    if (row?.data && typeof row.data === "object" && "lines" in (row.data as object)) {
+      return row.data as unknown as ItfProposal;
+    }
+    return undefined;
+  }
+  return db.proposals.get(slug);
+}
+
+export async function listStoredProposals(): Promise<ItfProposal[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.proposal.findMany({ orderBy: { createdAt: "desc" }, take: 30 });
+    return rows
+      .filter((r) => r.data && typeof r.data === "object" && "lines" in (r.data as object))
+      .map((r) => r.data as unknown as ItfProposal);
+  }
+  return Array.from(db.proposals.values());
+}
 
 export function checkRateLimit(key: string, maxRequests = 10, windowMs = 60_000): boolean {
   const now = Date.now();

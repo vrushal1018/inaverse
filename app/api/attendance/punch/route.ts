@@ -12,5 +12,5 @@ export async function POST(req: Request) {
   const raw = await req.json().catch(() => undefined);
   const parsed = Body.safeParse(raw);
   const coords = parsed.success ? parsed.data : undefined;
-  return NextResponse.json(togglePunch(s.user.email, undefined, coords));
+  return NextResponse.json(await togglePunch(s.user.email, undefined, coords));
 }

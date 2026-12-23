@@ -9,10 +9,12 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/*.test.js"
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/*.test.js",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@fontsource/poppins": "^5.0.0",
+    "@prisma/client": "^6.6.0",
     "next": "^14.2.15",
     "next-auth": "^4.24.10",
     "react": "^18.3.1",
@@ -23,7 +25,10 @@
     "@types/node": "^20.14.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
+    "prisma": "^6.6.0",
     "typescript": "^5.5.0"
   },
-  "engines": { "node": ">=18.18" }
+  "engines": {
+    "node": ">=18.18"
+  }
 }

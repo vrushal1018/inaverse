@@ -53,13 +53,13 @@ test("Role mapping from groups and app roles", () => {
   assert.equal(can(admin, "finance", "hr"), true);
 });
 
-test("Proposal expiry and single-acceptance lock", () => {
+test("Proposal expiry and single-acceptance lock", async () => {
   const fresh = { date: "2026-12-11", validDays: 30 };
   assert.equal(isProposalExpired(fresh, new Date("2026-12-20T12:00:00+05:30")), false);
   assert.equal(isProposalExpired(fresh, new Date("2027-01-20T12:00:00+05:30")), true);
 
   const slug = `test-prop-${Date.now()}`;
-  const first = accept({
+  const first = await accept({
     slug,
     name: "Client",
     designation: "Director",
@@ -70,30 +70,30 @@ test("Proposal expiry and single-acceptance lock", () => {
     ip: "127.0.0.1"
   });
   assert.ok(first);
-  const second = accept({ ...first!, at: new Date().toISOString() });
+  const second = await accept({ ...first!, at: new Date().toISOString() });
   assert.equal(second, null);
 });
 
-test("Invoice number series increments without reuse", () => {
-  const a = createInvoiceDraft("PROFORMA", "fin@inatechfm.com", { client: "A" });
-  const b = createInvoiceDraft("PROFORMA", "fin@inatechfm.com", { client: "B" });
+test("Invoice number series increments without reuse", async () => {
+  const a = await createInvoiceDraft("PROFORMA", "fin@inatechfm.com", { client: "A" });
+  const b = await createInvoiceDraft("PROFORMA", "fin@inatechfm.com", { client: "B" });
   assert.notEqual(a.number, b.number);
 });
 
-test("Attendance punch preserves multiple sessions and uses IST day key", () => {
+test("Attendance punch preserves multiple sessions and uses IST day key", async () => {
   const user = `staff-${Date.now()}@inatechfm.com`;
   const k = todayKey(user, new Date("2026-12-14T20:00:00Z")); // 2026-12-15 01:30 IST
   assert.equal(k, `${user}:2026-12-15`);
 
-  const p1 = togglePunch(user, "2026-12-14T04:00:00.000Z", { lat: 19.2, lng: 72.9 });
+  const p1 = await togglePunch(user, "2026-12-14T04:00:00.000Z", { lat: 19.2, lng: 72.9 });
   assert.equal(p1.sessions.length, 1);
   assert.ok(p1.in && !p1.out);
 
-  const p2 = togglePunch(user, "2026-12-14T08:00:00.000Z");
+  const p2 = await togglePunch(user, "2026-12-14T08:00:00.000Z");
   assert.equal(p2.sessions.length, 1);
   assert.ok(p2.out);
 
-  const p3 = togglePunch(user, "2026-12-14T09:00:00.000Z");
+  const p3 = await togglePunch(user, "2026-12-14T09:00:00.000Z");
   assert.equal(p3.sessions.length, 2);
   assert.equal(p3.sessions[0].in, "2026-12-14T04:00:00.000Z");
   assert.equal(p3.sessions[0].out, "2026-12-14T08:00:00.000Z");

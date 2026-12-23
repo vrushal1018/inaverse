@@ -9,7 +9,7 @@ export async function POST(_req: Request, { params }: { params: { id: string } }
   if (!can(s.user.roles, "finance", "admin")) {
     return NextResponse.json({ error: "Only Finance can issue invoices." }, { status: 403 });
   }
-  const inv = issueInvoice(params.id, s.user.email);
+  const inv = await issueInvoice(params.id, s.user.email);
   if (!inv) return NextResponse.json({ error: "Invoice not found or already issued." }, { status: 409 });
   return NextResponse.json(inv);
 }

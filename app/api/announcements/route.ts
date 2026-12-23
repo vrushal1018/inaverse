@@ -13,7 +13,7 @@ const Body = z.object({
 export async function GET() {
   const s = await getSession();
   if (!s) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  return NextResponse.json(listAnnouncements());
+  return NextResponse.json(await listAnnouncements());
 }
 
 export async function POST(req: Request) {
@@ -24,6 +24,6 @@ export async function POST(req: Request) {
   }
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-  const item = createAnnouncement({ ...parsed.data, author: s.user.name || s.user.email });
+  const item = await createAnnouncement({ ...parsed.data, author: s.user.name || s.user.email });
   return NextResponse.json(item, { status: 201 });
 }

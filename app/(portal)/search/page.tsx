@@ -12,12 +12,19 @@ export default async function SearchPage({ searchParams }: { searchParams: { q?:
   const s = (await getSession())!;
   const q = (searchParams.q ?? "").trim();
   const needle = q.toLowerCase();
-  const [me, inbox, teams] = await Promise.all([getMe(s.user.name), getInbox(), getTeams()]);
+  const [me, inbox, teams, allAnnouncements, allPolicies, allStoredProposals] = await Promise.all([
+    getMe(s.user.name),
+    getInbox(),
+    getTeams(),
+    listAnnouncements(),
+    listPolicies(s.user.email),
+    listStoredProposals()
+  ]);
 
-  const announcements = listAnnouncements().filter(
+  const announcements = allAnnouncements.filter(
     (a) => !needle || `${a.title} ${a.body} ${a.meta}`.toLowerCase().includes(needle)
   );
-  const policies = listPolicies(s.user.email).filter(
+  const policies = allPolicies.filter(
     (p) => !needle || `${p.title} ${p.category} ${p.summary}`.toLowerCase().includes(needle)
   );
   const people = S.people.filter(
@@ -29,7 +36,7 @@ export default async function SearchPage({ searchParams }: { searchParams: { q?:
   const teamHits = teams.items.filter(
     (t) => !needle || `${t.name} ${t.description}`.toLowerCase().includes(needle)
   );
-  const storedProposals = listStoredProposals().map((p) => ({
+  const storedProposals = allStoredProposals.map((p) => ({
     client: p.client,
     site: p.site,
     scope: p.title.join(" "),

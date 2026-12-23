@@ -13,7 +13,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   if (!can(s.user.roles, "manager", "hr", "finance")) return NextResponse.json({ error: "You can't approve this." }, { status: 403 });
   const body = Body.safeParse(await req.json().catch(() => ({})));
   if (!body.success) return NextResponse.json({ error: "Choose approve or decline." }, { status: 400 });
-  const a = decideApproval(params.id, body.data.decision, s.user.email);
+  const a = await decideApproval(params.id, body.data.decision, s.user.email);
   if (!a) return NextResponse.json({ error: "This request was already decided." }, { status: 409 });
   // PHASE 2: notify the applicant on Teams (Graph chatMessage or activity feed) and by email.
   return NextResponse.json(a);

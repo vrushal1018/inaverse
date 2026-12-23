@@ -28,7 +28,7 @@ export async function POST(req: Request) {
 
   const { template, client, site, validDays, lines } = parsed.data;
   const slug = `${template.toLowerCase()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-  const seq = listStoredProposals().length + 2;
+  const seq = (await listStoredProposals()).length + 2;
   const number = `ITF/PR/${fyLabel()}/${String(seq).padStart(4, "0")}`;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
@@ -70,6 +70,6 @@ export async function POST(req: Request) {
     ]
   };
 
-  saveProposal(proposal);
+  await saveProposal(proposal);
   return NextResponse.json({ slug, number, href: `/p/${slug}` }, { status: 201 });
 }

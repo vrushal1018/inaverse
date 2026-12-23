@@ -87,10 +87,14 @@ export async function POST(req: Request) {
   const q = prompt.toLowerCase();
   const userName = s.user.name || s.user.email;
 
-  const [inbox, today, feed] = await Promise.all([getInbox(), getToday(), getTeamsAnnouncements()]);
-  const balances = getLeaveBalances(s.user.email);
-  const pendingApprovals = can(s.user.roles, "manager", "hr", "finance") ? listPendingApprovals() : [];
-  const policies = listPolicies(s.user.email);
+  const [inbox, today, feed, balances, pendingApprovals, policies] = await Promise.all([
+    getInbox(),
+    getToday(),
+    getTeamsAnnouncements(),
+    getLeaveBalances(s.user.email),
+    can(s.user.roles, "manager", "hr", "finance") ? listPendingApprovals() : Promise.resolve([]),
+    listPolicies(s.user.email)
+  ]);
 
   const balanceLine = balances.map((b) => `${b.type}: ${b.opening - b.taken} left`).join(" · ");
   const tomorrow = istTomorrowLabel();

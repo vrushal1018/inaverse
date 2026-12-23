@@ -26,12 +26,12 @@ export async function POST(req: Request, { params }: { params: { slug: string } 
   const p = await loadProposal(params.slug);
   if (!p) return NextResponse.json({ error: "Proposal not found." }, { status: 404 });
   if (isProposalExpired(p)) return NextResponse.json({ error: "This proposal has expired." }, { status: 410 });
-  if (getAcceptance(params.slug)) return NextResponse.json({ error: "This proposal is already accepted." }, { status: 409 });
+  if (await getAcceptance(params.slug)) return NextResponse.json({ error: "This proposal is already accepted." }, { status: 409 });
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   if (parsed.data.website) return NextResponse.json({ error: "Invalid submission." }, { status: 400 });
   const { agree: _agree, website: _w, ...d } = parsed.data;
-  const a = accept({ slug: params.slug, ...d, gstin: d.gstin || undefined, at: new Date().toISOString(), ip });
+  const a = await accept({ slug: params.slug, ...d, gstin: d.gstin || undefined, at: new Date().toISOString(), ip });
   if (!a) return NextResponse.json({ error: "This proposal is already accepted." }, { status: 409 });
   return NextResponse.json({ ok: true, at: a.at });
 }

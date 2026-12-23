@@ -14,10 +14,11 @@ const Body = z.object({
 export async function GET() {
   const s = await getSession();
   if (!s) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  return NextResponse.json({
-    balances: getLeaveBalances(s.user.email),
-    requests: listLeaveRequests(s.user.email)
-  });
+  const [balances, requests] = await Promise.all([
+    getLeaveBalances(s.user.email),
+    listLeaveRequests(s.user.email)
+  ]);
+  return NextResponse.json({ balances, requests });
 }
 
 export async function POST(req: Request) {
@@ -28,6 +29,6 @@ export async function POST(req: Request) {
   if (parsed.data.to < parsed.data.from) {
     return NextResponse.json({ error: "End date cannot be before start date." }, { status: 400 });
   }
-  const lr = applyLeave(s.user.email, s.user.name || s.user.email, parsed.data);
+  const lr = await applyLeave(s.user.email, s.user.name || s.user.email, parsed.data);
   return NextResponse.json(lr, { status: 201 });
 }

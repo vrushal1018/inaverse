@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 export default async function ProposalPage({ params }: { params: { slug: string } }) {
   const p = await loadProposal(params.slug);
   if (!p) notFound();
-  const accepted = getAcceptance(p.slug);
+  const accepted = await getAcceptance(p.slug);
   const total = p.lines.reduce((s, l) => s + l.headcount * l.rate, 0);
   const date = new Date(p.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 

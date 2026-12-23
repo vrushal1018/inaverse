@@ -24,6 +24,6 @@ export async function POST(req: Request) {
   }
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-  const inv = createInvoiceDraft(parsed.data.type, s.user.email, parsed.data);
+  const inv = await createInvoiceDraft(parsed.data.type, s.user.email, parsed.data);
   return NextResponse.json(inv, { status: 201 });
 }

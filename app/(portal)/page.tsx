@@ -17,16 +17,19 @@ export const dynamic = "force-dynamic";
 export default async function Dashboard({ searchParams }: { searchParams: { tab?: string } }) {
   const session = (await getSession())!;
   const tab = searchParams.tab === "isw" ? "isw" : "itf";
-  const [me, inbox, today, teams, announcementsFeed] = await Promise.all([
+  const [me, inbox, today, teams, announcementsFeed, pendingApprovals, punch, policies, storedProposals] = await Promise.all([
     getMe(session.user.name),
     getInbox(),
     getToday(),
     getTeams(),
-    getTeamsAnnouncements()
+    getTeamsAnnouncements(),
+    can(session.user.roles, "manager", "hr", "finance") ? listPendingApprovals() : Promise.resolve([]),
+    getPunch(session.user.email),
+    listPolicies(session.user.email),
+    listStoredProposals()
   ]);
-  const approvals = can(session.user.roles, "manager", "hr", "finance") ? listPendingApprovals() : [];
-  const punch = getPunch(session.user.email);
-  const pendingPolicies = listPolicies(session.user.email).filter((p) => p.mustAck && !p.ackedAt).length;
+  const approvals = pendingApprovals;
+  const pendingPolicies = policies.filter((p) => p.mustAck && !p.ackedAt).length;
   const first = me.name.split(" ")[0];
   const sampleHr = true; // PHASE 2: false once leave/attendance come from the HRMS or the portal database
   const copilotPrompts = [
@@ -59,7 +62,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           </div>
         </section>
 
-        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} copilotPrompts={copilotPrompts} sampleHr={sampleHr} /> : <IswTab />}
+        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} copilotPrompts={copilotPrompts} storedProposals={storedProposals} sampleHr={sampleHr} /> : <IswTab />}
 
         {/* 12, 13, 10, 11. Work tools */}
         <section aria-label="Work tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -84,8 +87,10 @@ type Today = Awaited<ReturnType<typeof getToday>>;
 type Teams = Awaited<ReturnType<typeof getTeams>>;
 
 type Announcements = Awaited<ReturnType<typeof getTeamsAnnouncements>>;
+type ApprovalsList = Awaited<ReturnType<typeof listPendingApprovals>>;
+type StoredProposalsList = Awaited<ReturnType<typeof listStoredProposals>>;
 
-function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ReturnType<typeof listPendingApprovals>; announcements: Announcements; copilotPrompts: string[]; sampleHr: boolean }) {
+function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, storedProposals, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ApprovalsList; announcements: Announcements; copilotPrompts: string[]; storedProposals: StoredProposalsList; sampleHr: boolean }) {
   const k = S.kpis;
   const split = Object.entries(k.leave.split);
   const shades = ["#2495D3", "#7CC3EA", "#0B2A4A"];
@@ -203,13 +208,13 @@ function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts,
         </aside>
       </div>
 
-      <ProposalsDesk />
+      <ProposalsDesk storedProposals={storedProposals} />
     </>
   );
 }
 
-function ProposalsDesk() {
-  const stored = listStoredProposals().map((p) => {
+function ProposalsDesk({ storedProposals }: { storedProposals: StoredProposalsList }) {
+  const stored = storedProposals.map((p) => {
     const val = p.lines.reduce((s, l) => s + l.headcount * l.rate, 0);
     return {
       client: p.client,

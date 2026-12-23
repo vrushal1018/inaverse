@@ -8,16 +8,45 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
-enum Brand { ITF ISW }
-enum LeaveType { CL SL EL LOP }
-enum Status { PENDING APPROVED DECLINED CANCELLED }
-enum ProposalStatus { DRAFT SENT ACCEPTED EXPIRED WITHDRAWN }
-enum DocType { PROFORMA TAX CREDIT_NOTE }
-enum InvoiceStatus { DRAFT FINANCE_CHECK ISSUED CANCELLED }
+enum Brand {
+  ITF
+  ISW
+}
+enum LeaveType {
+  CL
+  SL
+  EL
+  LOP
+}
+enum Status {
+  PENDING
+  APPROVED
+  DECLINED
+  CANCELLED
+}
+enum ProposalStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  EXPIRED
+  WITHDRAWN
+}
+enum DocType {
+  PROFORMA
+  TAX
+  CREDIT_NOTE
+}
+enum InvoiceStatus {
+  DRAFT
+  FINANCE_CHECK
+  ISSUED
+  CANCELLED
+}
 
 model Employee {
   id          String   @id @default(cuid())
@@ -73,6 +102,7 @@ model AttendancePunch {
   outAt      DateTime?
   inLat      Float?
   inLng      Float?
+  sessions   Json?                         // array of { in, out?, lat?, lng? }
   siteCode   String?                       // geofenced site, for site staff
   source     String   @default("portal")   // portal | biometric import
   @@unique([employeeId, day])
@@ -188,4 +218,16 @@ model AuditLog {
   action String                           // approval.approved, invoice.issued, proposal.accepted ...
   ref    String
   meta   Json?
+}
+
+model PortalApproval {
+  id        String   @id @default(cuid())
+  kind      String                        // leave | offer | team
+  initials  String
+  title     String
+  detail    String
+  status    String   @default("pending")  // pending | approved | declined
+  decidedBy String?
+  refId     String?
+  createdAt DateTime @default(now())
 }

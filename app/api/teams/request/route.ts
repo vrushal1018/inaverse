@@ -15,6 +15,6 @@ export async function POST(req: Request) {
   if (!s) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-  const created = requestTeamWorkspace(s.user.email, s.user.name || s.user.email, parsed.data);
+  const created = await requestTeamWorkspace(s.user.email, s.user.name || s.user.email, parsed.data);
   return NextResponse.json(created, { status: 201 });
 }

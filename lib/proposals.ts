@@ -31,7 +31,7 @@ export function isProposalExpired(p: Pick<ItfProposal, "date" | "validDays">, no
 /** PHASE 2: read from the database instead of data/proposals/*.json. Slugs must be unguessable. */
 export async function loadProposal(slug: string): Promise<ItfProposal | null> {
   if (!/^[a-z0-9-]{8,64}$/.test(slug)) return null;
-  const stored = getStoredProposal(slug);
+  const stored = await getStoredProposal(slug);
   if (stored) return stored;
   try {
     const raw = await fs.readFile(path.join(process.cwd(), "data", "proposals", `${slug}.json`), "utf8");
