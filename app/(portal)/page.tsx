@@ -29,6 +29,13 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
   const pendingPolicies = listPolicies(session.user.email).filter((p) => p.mustAck && !p.ackedAt).length;
   const first = me.name.split(" ")[0];
   const sampleHr = true; // PHASE 2: false once leave/attendance come from the HRMS or the portal database
+  const copilotPrompts = [
+    inbox.unread > 0 ? `Summarise my ${inbox.unread} unread mail` : "Summarise my inbox",
+    inbox.items[0] ? `Draft a reply to ${inbox.items[0].from}` : "Draft a client follow-up",
+    today.items[0] ? `Agenda for ${today.items[0].subject.slice(0, 28)}` : "What is on my calendar today?",
+    "What is our leave carry-forward rule?",
+    approvals.length > 0 ? `Review ${approvals.length} pending approvals` : "Check my pending policies"
+  ];
 
   return (
     <>
@@ -52,7 +59,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           </div>
         </section>
 
-        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} sampleHr={sampleHr} /> : <IswTab />}
+        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} copilotPrompts={copilotPrompts} sampleHr={sampleHr} /> : <IswTab />}
 
         {/* 12, 13, 10, 11. Work tools */}
         <section aria-label="Work tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -78,7 +85,7 @@ type Teams = Awaited<ReturnType<typeof getTeams>>;
 
 type Announcements = Awaited<ReturnType<typeof getTeamsAnnouncements>>;
 
-function ItfTab({ inbox, today, teams, approvals, announcements, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ReturnType<typeof listPendingApprovals>; announcements: Announcements; sampleHr: boolean }) {
+function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ReturnType<typeof listPendingApprovals>; announcements: Announcements; copilotPrompts: string[]; sampleHr: boolean }) {
   const k = S.kpis;
   const split = Object.entries(k.leave.split);
   const shades = ["#2495D3", "#7CC3EA", "#0B2A4A"];
@@ -165,7 +172,7 @@ function ItfTab({ inbox, today, teams, approvals, announcements, sampleHr }: { i
           </section>
 
           {/* 8. AI space */}
-          <CopilotBox prompts={S.copilotPrompts} />
+          <CopilotBox prompts={copilotPrompts} />
 
           {/* 7. Recognition */}
           <section className="itf-card" aria-label="Employee of the month">
