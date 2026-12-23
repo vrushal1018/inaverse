@@ -119,12 +119,32 @@ export async function POST(req: Request) {
 
   if (/leave|casual|sick|earned|absent|day off|half day/.test(q)) {
     const isTomorrow = /tom+or+ow/.test(q);
-    const when = isTomorrow ? tomorrow : "the requested date";
+    const isToday = /\btoday\b/.test(q);
+    const todayLabel = new Date().toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kolkata"
+    });
+    const when = isTomorrow ? tomorrow : isToday ? todayLabel : "the requested date";
+
+    const isSick = /\b(sick|sl|unwell|fever|ill|medical|doctor|health)\b/.test(q);
+    const isEarned = /\b(earned|el|annual|vacation)\b/.test(q);
+    const isHalf = /half[\s-]?day/.test(q);
+
+    const leaveLabel = isSick ? "Sick Leave" : isEarned ? "Earned Leave" : isHalf ? "Half-Day Leave" : "Casual Leave";
+    const reasonText = isSick
+      ? "as I am unwell and unable to attend work"
+      : isEarned
+        ? "for planned personal commitments"
+        : "due to personal work";
+
     if (/mail|email|write|draft|apply|request|letter|message/.test(q)) {
       answer =
-        `Subject: Leave Request — ${when}\n\n` +
+        `Subject: ${leaveLabel} Request — ${when}\n\n` +
         `Hi Manager,\n` +
-        `I would like to request leave for ${when} due to personal work. I will ensure my pending tasks are covered and stay reachable for urgent items.\n\n` +
+        `I would like to request ${leaveLabel.toLowerCase()} for ${when} ${reasonText}. I will ensure my pending tasks are covered and stay reachable for urgent items.\n\n` +
         `Current balance: ${balanceLine}.\n` +
         `Regards,\n${userName}\n\n` +
         `(You can also submit this directly in the portal under "Apply leave".)`;
