@@ -58,7 +58,7 @@ export default async function CalendarPage() {
                   </div>
                   <div style={{ display: "flex", gap: 8 }}>
                     {e.joinUrl && (
-                      <a href={e.joinUrl} target="_blank" rel="noopener" className="itf-btn" style={{ minHeight: 38 }}>
+                      <a href={e.joinUrl} className="itf-btn" style={{ minHeight: 38 }}>
                         Join Teams
                       </a>
                     )}

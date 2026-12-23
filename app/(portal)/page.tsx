@@ -161,7 +161,7 @@ function ItfTab({ inbox, today, teams, approvals, announcements, sampleHr }: { i
           <section className="itf-card" aria-label="Today">
             <div className="itf-card-head"><div><p className="itf-eyebrow">Calendar</p><h2 className="itf-card-title"><b>Today</b><PhaseTag n={1} /><SampleTag show={today.source === "sample"} /></h2></div><Link href="/calendar" style={{ fontSize: 14 }}>Open calendar</Link></div>
             <div>{today.items.length === 0 ? <p className="itf-muted" style={{ margin: 0 }}>No meetings left today.</p> : today.items.map((e) => (
-              <div key={e.id} className="itf-row"><b style={{ flex: "none", width: 54, fontWeight: 600 }}>{e.time}</b><div style={{ flex: 1 }}>{e.subject}<div className="itf-muted">{e.detail}{e.joinUrl ? <> · <a href={e.joinUrl} target="_blank" rel="noopener">Join</a></> : null}</div></div></div>))}</div>
+              <div key={e.id} className="itf-row"><b style={{ flex: "none", width: 54, fontWeight: 600 }}>{e.time}</b><div style={{ flex: 1 }}>{e.subject}<div className="itf-muted">{e.detail}{e.joinUrl ? <> · <a href={e.joinUrl}>Join</a></> : null}</div></div></div>))}</div>
           </section>
 
           {/* 8. AI space */}

@@ -65,6 +65,13 @@ type GraphEvent = {
   location?: { displayName: string };
 };
 
+function toTeamsDirectUrl(joinUrl?: string | null): string | undefined {
+  if (!joinUrl) return undefined;
+  return /^https?:\/\/teams\.(microsoft|live)\.com\//i.test(joinUrl)
+    ? joinUrl.replace(/^https?:\/\//i, "msteams://")
+    : joinUrl;
+}
+
 function mapEvent(e: GraphEvent): Meeting {
   const mins = Math.round((Date.parse(e.end.dateTime) - Date.parse(e.start.dateTime)) / 60000);
   const place = e.isOnlineMeeting ? "Teams" : e.location?.displayName || "In person";
@@ -79,7 +86,7 @@ function mapEvent(e: GraphEvent): Meeting {
     time: e.isAllDay ? "All day" : e.start.dateTime.slice(11, 16),
     subject: e.subject || "(No title)",
     detail: e.isAllDay ? place : `${place} · ${mins} min`,
-    joinUrl: e.onlineMeeting?.joinUrl,
+    joinUrl: toTeamsDirectUrl(e.onlineMeeting?.joinUrl),
     webLink: e.webLink,
     dayLabel
   };
