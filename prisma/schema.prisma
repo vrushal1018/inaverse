@@ -231,3 +231,11 @@ model PortalApproval {
   refId     String?
   createdAt DateTime @default(now())
 }
+
+model DailyReport {
+  id          String   @id @default(cuid())
+  day         String   @unique            // YYYY-MM-DD (Asia/Kolkata)
+  generatedAt DateTime @default(now())
+  summary     Json
+  rows        Json
+}

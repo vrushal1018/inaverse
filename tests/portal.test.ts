@@ -4,7 +4,7 @@ import { fyLabel, formatNumber, gst, needsIrn, GSTIN_RE } from "../lib/invoice";
 import { rupeesInWords } from "../lib/format";
 import { rolesFromClaims, can } from "../lib/roles";
 import { isProposalExpired } from "../lib/proposals";
-import { accept, createInvoiceDraft, togglePunch, todayKey } from "../lib/store";
+import { accept, createInvoiceDraft, generateDailyReport, togglePunch, todayKey } from "../lib/store";
 
 test("Indian financial year label and invoice numbering", () => {
   assert.equal(fyLabel(new Date("2026-12-11T10:00:00+05:30")), "26-27");
@@ -98,4 +98,19 @@ test("Attendance punch preserves multiple sessions and uses IST day key", async 
   assert.equal(p3.sessions[0].in, "2026-12-14T04:00:00.000Z");
   assert.equal(p3.sessions[0].out, "2026-12-14T08:00:00.000Z");
   assert.equal(p3.sessions[1].in, "2026-12-14T09:00:00.000Z");
+});
+
+test("Daily 6:10 PM report tracks still-in, checked-out, and portal actions", async () => {
+  const day = "2026-12-23";
+  const u1 = `active-${Date.now()}@inatechfm.com`;
+  const u2 = `done-${Date.now()}@inatechfm.com`;
+  await togglePunch(u1, `${day}T04:00:00.000Z`);
+  await togglePunch(u2, `${day}T04:00:00.000Z`);
+  await togglePunch(u2, `${day}T12:00:00.000Z`);
+  const rep = await generateDailyReport(day, "test");
+  const r1 = rep.rows.find((r) => r.email === u1);
+  const r2 = rep.rows.find((r) => r.email === u2);
+  assert.equal(r1?.status, "still_in");
+  assert.equal(r2?.status, "checked_out");
+  assert.ok((r2?.actionCount ?? 0) >= 2);
 });

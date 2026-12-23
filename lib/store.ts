@@ -85,6 +85,30 @@ export type LeaveRequestItem = {
 
 export type Audit = { at: string; who: string; action: string; ref: string };
 
+export type DailyReportRow = {
+  email: string;
+  name: string;
+  status: "still_in" | "checked_out" | "offline";
+  firstIn?: string;
+  lastOut?: string;
+  hoursWorked: string;
+  actionCount: number;
+  actions: string[];
+};
+
+export type DailyReportData = {
+  day: string;
+  generatedAt: string;
+  summary: {
+    totalStaff: number;
+    stillIn: number;
+    checkedOut: number;
+    offline: number;
+    totalActions: number;
+  };
+  rows: DailyReportRow[];
+};
+
 type DB = {
   approvals: Approval[];
   punches: Map<string, PunchSession[]>;
@@ -98,6 +122,7 @@ type DB = {
   leaveRequests: LeaveRequestItem[];
   proposals: Map<string, ItfProposal>;
   rateLimits: Map<string, number[]>;
+  dailyReports: Map<string, DailyReportData>;
 };
 
 const SEEDED_POLICIES: Omit<PolicyItem, "ackedAt">[] = [
@@ -138,7 +163,8 @@ const db: DB =
       { id: "lr-1", user: "demo@inatechfm.local", type: "CL", from: "2026-12-29", to: "2026-12-29", days: 1, reason: "Family errand", status: "pending", createdAt: "2026-12-10T09:00:00Z" }
     ],
     proposals: new Map(),
-    rateLimits: new Map()
+    rateLimits: new Map(),
+    dailyReports: new Map()
   });
 
 async function ensureEmployee(prisma: PrismaClient, email: string, name?: string) {
@@ -838,4 +864,163 @@ export function checkRateLimit(key: string, maxRequests = 10, windowMs = 60_000)
   hits.push(now);
   db.rateLimits.set(key, hits);
   return true;
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  "attendance.in": "Punched in",
+  "attendance.out": "Punched out",
+  "leave.applied": "Applied for leave",
+  "approval.approved": "Approved a request",
+  "approval.declined": "Declined a request",
+  "invoice.sent_to_finance": "Sent invoice to Finance",
+  "invoice.issued": "Issued invoice",
+  "announcement.created": "Published announcement",
+  "policy.acked": "Acknowledged policy",
+  "proposal.created": "Created proposal",
+  "proposal.accepted": "Proposal accepted",
+  "teams.team_requested": "Requested new Team",
+  "teams.workspace_requested": "Requested workspace"
+};
+
+function fmtIstTime(iso?: string) {
+  if (!iso) return undefined;
+  return new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+}
+
+function fmtHours(sessions: PunchSession[], nowMs: number) {
+  let ms = 0;
+  for (const s of sessions) {
+    const start = Date.parse(s.in);
+    const end = s.out ? Date.parse(s.out) : nowMs;
+    if (!Number.isNaN(start) && !Number.isNaN(end) && end > start) ms += end - start;
+  }
+  const totalMins = Math.round(ms / 60000);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return totalMins === 0 ? "0m" : `${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+export async function generateDailyReport(dayStr = istDay(), triggerBy = "system:cron"): Promise<DailyReportData> {
+  const start = new Date(`${dayStr}T00:00:00+05:30`);
+  const end = new Date(`${dayStr}T23:59:59.999+05:30`);
+  const nowMs = Date.now();
+  const prisma = getPrisma();
+
+  const people = new Map<string, { name: string; sessions: PunchSession[]; actions: string[] }>();
+  const ensurePerson = (email: string, name?: string) => {
+    let p = people.get(email);
+    if (!p) {
+      p = { name: name || email.split("@")[0], sessions: [], actions: [] };
+      people.set(email, p);
+    } else if (name && p.name === email.split("@")[0]) {
+      p.name = name;
+    }
+    return p;
+  };
+
+  if (prisma) {
+    const dayDate = new Date(`${dayStr}T00:00:00.000Z`);
+    const [employees, punches, logs] = await Promise.all([
+      prisma.employee.findMany({ orderBy: { name: "asc" } }),
+      prisma.attendancePunch.findMany({ where: { day: dayDate }, include: { employee: true } }),
+      prisma.auditLog.findMany({ where: { at: { gte: start, lte: end } }, orderBy: { at: "asc" } })
+    ]);
+    for (const e of employees) ensurePerson(e.email, e.name);
+    for (const pu of punches) {
+      const p = ensurePerson(pu.employee.email, pu.employee.name);
+      const sess = Array.isArray(pu.sessions) ? (pu.sessions as unknown as PunchSession[]) : [];
+      if (sess.length > 0) p.sessions = sess;
+      else if (pu.inAt) p.sessions = [{ in: pu.inAt.toISOString(), out: pu.outAt?.toISOString() }];
+    }
+    for (const l of logs) {
+      if (l.who === "portal" || l.who.startsWith("system:") || l.action === "report.daily_generated") continue;
+      const p = ensurePerson(l.who);
+      const label = ACTION_LABELS[l.action] ?? l.action;
+      p.actions.push(`${label} (${fmtIstTime(l.at.toISOString())})`);
+    }
+  } else {
+    for (const [k, sessions] of db.punches.entries()) {
+      const idx = k.lastIndexOf(":");
+      const email = idx > 0 ? k.slice(0, idx) : k;
+      const d = idx > 0 ? k.slice(idx + 1) : "";
+      if (d === dayStr) {
+        const p = ensurePerson(email);
+        p.sessions = sessions;
+      }
+    }
+    for (const l of db.audit) {
+      const t = Date.parse(l.at);
+      if (t >= start.getTime() && t <= end.getTime() && l.who !== "portal" && !l.who.startsWith("system:") && l.action !== "report.daily_generated") {
+        const p = ensurePerson(l.who);
+        const label = ACTION_LABELS[l.action] ?? l.action;
+        p.actions.push(`${label} (${fmtIstTime(l.at)})`);
+      }
+    }
+  }
+
+  const rows: DailyReportRow[] = Array.from(people.entries())
+    .map(([email, p]) => {
+      const last = p.sessions[p.sessions.length - 1];
+      const status: DailyReportRow["status"] = !last ? "offline" : !last.out ? "still_in" : "checked_out";
+      return {
+        email,
+        name: p.name,
+        status,
+        firstIn: fmtIstTime(p.sessions[0]?.in),
+        lastOut: fmtIstTime(last?.out),
+        hoursWorked: fmtHours(p.sessions, nowMs),
+        actionCount: p.actions.length,
+        actions: p.actions
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const report: DailyReportData = {
+    day: dayStr,
+    generatedAt: new Date().toISOString(),
+    summary: {
+      totalStaff: rows.length,
+      stillIn: rows.filter((r) => r.status === "still_in").length,
+      checkedOut: rows.filter((r) => r.status === "checked_out").length,
+      offline: rows.filter((r) => r.status === "offline").length,
+      totalActions: rows.reduce((s, r) => s + r.actionCount, 0)
+    },
+    rows
+  };
+
+  if (prisma) {
+    await prisma.dailyReport.upsert({
+      where: { day: dayStr },
+      create: {
+        day: dayStr,
+        generatedAt: new Date(report.generatedAt),
+        summary: report.summary as unknown as object,
+        rows: report.rows as unknown as object[]
+      },
+      update: {
+        generatedAt: new Date(report.generatedAt),
+        summary: report.summary as unknown as object,
+        rows: report.rows as unknown as object[]
+      }
+    });
+  } else {
+    db.dailyReports.set(dayStr, report);
+  }
+  await audit(triggerBy, "report.daily_generated", dayStr);
+  return report;
+}
+
+export async function getDailyReport(dayStr = istDay()): Promise<DailyReportData | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.dailyReport.findUnique({ where: { day: dayStr } });
+    if (!row) return null;
+    return {
+      day: row.day,
+      generatedAt: row.generatedAt.toISOString(),
+      summary: row.summary as DailyReportData["summary"],
+      rows: row.rows as DailyReportRow[]
+    };
+  }
+  return db.dailyReports.get(dayStr) ?? null;
 }
