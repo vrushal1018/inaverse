@@ -175,7 +175,15 @@ export async function POST(req: Request) {
   } else {
     answer =
       `Live snapshot: ${inbox.unread} unread mail${inbox.unread === 1 ? "" : "s"}, ${today.items.length} meeting${today.items.length === 1 ? "" : "s"} today, ${balanceLine}.\n` +
-      `Tip: Add GEMINI_API_KEY or OPENAI_API_KEY in Vercel for full AI drafting, or click "Open M365 Copilot →" with your copied prompt.`;
+      `Prompt + live M365/portal context copied—click "Open M365 Copilot →" and paste (Ctrl+V).`;
+    enrichedPrompt =
+      `${prompt}\n\n` +
+      `Context from Ina TechFM Portal (${userName}):\n` +
+      `- Leave balance: ${balanceLine}\n` +
+      `- Unread mail (${inbox.unread}): ${inbox.items.slice(0, 3).map((m) => `${m.from} ("${m.subject}")`).join("; ") || "None"}\n` +
+      `- Today's meetings: ${today.items.slice(0, 4).map((e) => `${e.time} ${e.subject}`).join("; ") || "None"}\n` +
+      `- Announcements: ${feed.items.slice(0, 2).map((a) => a.title).join("; ") || "None"}\n` +
+      `- Pending approvals: ${pendingApprovals.length}`;
   }
 
   return NextResponse.json({ answer, enrichedPrompt, mode: "builtin" });
