@@ -10,7 +10,8 @@ import * as sample from "@/data/sample";
 
 export type Source = "graph" | "sample";
 export type Mail = { id: string; from: string; initials: string; subject: string; preview: string; time: string; unread: boolean };
-export type Meeting = { id: string; time: string; subject: string; detail: string };
+export type Meeting = { id: string; time: string; subject: string; detail: string; joinUrl?: string; webLink?: string; dayLabel?: string };
+export type CalendarInfo = { id: string; name: string; owner?: string; isDefault?: boolean };
 export type Team = { id: string; name: string; description: string; initials: string };
 
 const initialsOf = (s: string) => s.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -52,19 +53,84 @@ export async function getInbox(): Promise<{ source: Source; unread: number; item
   };
 }
 
+type GraphEvent = {
+  id: string;
+  subject: string;
+  isAllDay?: boolean;
+  start: { dateTime: string };
+  end: { dateTime: string };
+  isOnlineMeeting: boolean;
+  onlineMeeting?: { joinUrl?: string } | null;
+  webLink?: string;
+  location?: { displayName: string };
+};
+
+function mapEvent(e: GraphEvent): Meeting {
+  const mins = Math.round((Date.parse(e.end.dateTime) - Date.parse(e.start.dateTime)) / 60000);
+  const place = e.isOnlineMeeting ? "Teams" : e.location?.displayName || "In person";
+  const dayLabel = new Date(e.start.dateTime.slice(0, 10) + "T12:00:00+05:30").toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Kolkata"
+  });
+  return {
+    id: e.id,
+    time: e.isAllDay ? "All day" : e.start.dateTime.slice(11, 16),
+    subject: e.subject || "(No title)",
+    detail: e.isAllDay ? place : `${place} · ${mins} min`,
+    joinUrl: e.onlineMeeting?.joinUrl,
+    webLink: e.webLink,
+    dayLabel
+  };
+}
+
 export async function getToday(): Promise<{ source: Source; items: Meeting[] }> {
   const istDate = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const start = new Date(`${istDate}T00:00:00+05:30`);
   const end = new Date(`${istDate}T23:59:59.999+05:30`);
-  type R = { value: { id: string; subject: string; start: { dateTime: string }; end: { dateTime: string }; isOnlineMeeting: boolean; location?: { displayName: string } }[] };
-  const r = await graph<R>(`/me/calendarView?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$top=5&$orderby=start/dateTime&$select=id,subject,start,end,isOnlineMeeting,location`);
+  const r = await graph<{ value: GraphEvent[] }>(
+    `/me/calendarView?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$top=8&$orderby=start/dateTime&$select=id,subject,isAllDay,start,end,isOnlineMeeting,onlineMeeting,webLink,location`
+  );
   if (!r) return { source: "sample", items: sample.meetings };
+  return { source: "graph", items: r.value.map(mapEvent) };
+}
+
+export async function getUpcomingCalendar(days = 7): Promise<{
+  source: Source;
+  calendars: CalendarInfo[];
+  events: Meeting[];
+}> {
+  const istDate = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const start = new Date(`${istDate}T00:00:00+05:30`);
+  const end = new Date(start.getTime() + days * 24 * 60 * 60 * 1000);
+
+  const [cals, evs] = await Promise.all([
+    graph<{ value: { id: string; name: string; isDefaultCalendar?: boolean; owner?: { name?: string } }[] }>(
+      "/me/calendars?$select=id,name,isDefaultCalendar,owner"
+    ),
+    graph<{ value: GraphEvent[] }>(
+      `/me/calendarView?startDateTime=${start.toISOString()}&endDateTime=${end.toISOString()}&$top=25&$orderby=start/dateTime&$select=id,subject,isAllDay,start,end,isOnlineMeeting,onlineMeeting,webLink,location`
+    )
+  ]);
+
+  if (!evs) {
+    return {
+      source: "sample",
+      calendars: [{ id: "cal-1", name: "Calendar (Sample)", isDefault: true }],
+      events: sample.meetings
+    };
+  }
+
   return {
     source: "graph",
-    items: r.value.map((e) => {
-      const mins = Math.round((Date.parse(e.end.dateTime) - Date.parse(e.start.dateTime)) / 60000);
-      return { id: e.id, time: e.start.dateTime.slice(11, 16), subject: e.subject, detail: `${e.isOnlineMeeting ? "Teams" : e.location?.displayName || "In person"} · ${mins} min` };
-    })
+    calendars: (cals?.value ?? []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      owner: c.owner?.name,
+      isDefault: c.isDefaultCalendar
+    })),
+    events: evs.value.map(mapEvent)
   };
 }
 
