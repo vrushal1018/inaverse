@@ -5,7 +5,7 @@
   "description": "Ina TechFM employee portal: M365 sign-in, welcome dashboard with ITF and ISW tabs, proposals, invoice tool",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",

@@ -142,26 +142,29 @@ const db: DB =
   });
 
 async function ensureEmployee(prisma: PrismaClient, email: string, name?: string) {
-  const existing = await prisma.employee.findUnique({ where: { email } });
-  if (existing) return existing;
   const display = name || email.split("@")[0];
-  const created = await prisma.employee.create({
-    data: {
+  const emp = await prisma.employee.upsert({
+    where: { email },
+    create: {
       entraOid: email,
       email,
       name: display
-    }
+    },
+    update: {}
   });
   const year = new Date().getFullYear();
-  await prisma.leaveBalance.createMany({
-    data: [
-      { employeeId: created.id, year, type: "CL", opening: 6, taken: 2 },
-      { employeeId: created.id, year, type: "SL", opening: 6, taken: 1 },
-      { employeeId: created.id, year, type: "EL", opening: 10, taken: 5 }
-    ],
-    skipDuplicates: true
-  });
-  return created;
+  const count = await prisma.leaveBalance.count({ where: { employeeId: emp.id, year } });
+  if (count === 0) {
+    await prisma.leaveBalance.createMany({
+      data: [
+        { employeeId: emp.id, year, type: "CL", opening: 6, taken: 2 },
+        { employeeId: emp.id, year, type: "SL", opening: 6, taken: 1 },
+        { employeeId: emp.id, year, type: "EL", opening: 10, taken: 5 }
+      ],
+      skipDuplicates: true
+    });
+  }
+  return emp;
 }
 
 export async function audit(who: string, action: string, ref: string) {
