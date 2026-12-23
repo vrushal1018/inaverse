@@ -10,26 +10,32 @@ export default function AnnouncementForm() {
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = e.currentTarget;
     setBusy(true); setErr(""); setOk("");
-    const f = new FormData(e.currentTarget);
-    const res = await fetch("/api/announcements", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tag: String(f.get("tag") ?? "INFO"),
-        title: String(f.get("title") ?? ""),
-        body: String(f.get("body") ?? "")
-      })
-    });
-    const d = await res.json();
-    if (res.ok) {
-      setOk("Announcement published.");
-      e.currentTarget.reset();
-      router.refresh();
-    } else {
-      setErr(d.error ?? "Could not publish announcement.");
+    try {
+      const f = new FormData(form);
+      const res = await fetch("/api/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tag: String(f.get("tag") ?? "INFO"),
+          title: String(f.get("title") ?? ""),
+          body: String(f.get("body") ?? "")
+        })
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setOk("Announcement published.");
+        form.reset();
+        router.refresh();
+      } else {
+        setErr(d.error ?? "Could not publish announcement.");
+      }
+    } catch {
+      setErr("Network error. Please try again.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (

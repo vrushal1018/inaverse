@@ -9,26 +9,32 @@ export default function TeamRequestForm({ defaultKind }: { defaultKind: "team" |
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = e.currentTarget;
     setBusy(true); setErr(""); setCreated("");
-    const f = new FormData(e.currentTarget);
-    const res = await fetch("/api/teams/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        kind,
-        dept: String(f.get("dept") ?? ""),
-        city: String(f.get("city") ?? ""),
-        purpose: String(f.get("purpose") ?? "")
-      })
-    });
-    const d = await res.json();
-    if (res.ok) {
-      setCreated(`Request submitted for "${d.teamName}". It now appears in manager approvals.`);
-      e.currentTarget.reset();
-    } else {
-      setErr(d.error ?? "Could not submit request.");
+    try {
+      const f = new FormData(form);
+      const res = await fetch("/api/teams/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind,
+          dept: String(f.get("dept") ?? ""),
+          city: String(f.get("city") ?? ""),
+          purpose: String(f.get("purpose") ?? "")
+        })
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setCreated(`Request submitted for "${d.teamName}". It now appears in manager approvals.`);
+        form.reset();
+      } else {
+        setErr(d.error ?? "Could not submit request.");
+      }
+    } catch {
+      setErr("Network error. Please try again.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (

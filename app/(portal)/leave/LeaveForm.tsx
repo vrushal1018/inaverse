@@ -10,28 +10,34 @@ export default function LeaveForm() {
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = e.currentTarget;
     setBusy(true); setErr(""); setOk("");
-    const f = new FormData(e.currentTarget);
-    const res = await fetch("/api/leave", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: String(f.get("type") ?? "CL"),
-        from: String(f.get("from") ?? ""),
-        to: String(f.get("to") ?? ""),
-        days: Number(f.get("days") ?? 1),
-        reason: String(f.get("reason") ?? "")
-      })
-    });
-    const d = await res.json();
-    if (res.ok) {
-      setOk("Leave request submitted for manager approval.");
-      e.currentTarget.reset();
-      router.refresh();
-    } else {
-      setErr(d.error ?? "Could not submit leave request.");
+    try {
+      const f = new FormData(form);
+      const res = await fetch("/api/leave", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: String(f.get("type") ?? "CL"),
+          from: String(f.get("from") ?? ""),
+          to: String(f.get("to") ?? ""),
+          days: Number(f.get("days") ?? 1),
+          reason: String(f.get("reason") ?? "")
+        })
+      });
+      const d = await res.json();
+      if (res.ok) {
+        setOk("Leave request submitted for manager approval.");
+        form.reset();
+        router.refresh();
+      } else {
+        setErr(d.error ?? "Could not submit leave request.");
+      }
+    } catch {
+      setErr("Network error. Please try again.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   return (
