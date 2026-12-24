@@ -84,3 +84,4 @@ export default async function PeoplePage({ searchParams }: { searchParams: { q?:
     </>
   );
 }
+
