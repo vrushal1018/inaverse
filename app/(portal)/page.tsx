@@ -4,6 +4,7 @@ import Approvals from "@/components/Approvals";
 import PunchButton from "@/components/PunchButton";
 import CopilotBox from "@/components/CopilotBox";
 import { Dot, PhaseTag, SampleTag } from "@/components/Brand";
+import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
 import { getSession } from "@/lib/session";
 import { getInbox, getMe, getTeams, getTeamsAnnouncements, getToday } from "@/lib/graph";
 import { getPunch, listPendingApprovals, listPolicies, listStoredProposals } from "@/lib/store";
@@ -63,18 +64,18 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           </div>
         </section>
 
-        {/* Quick-launch M365 Studio bar at the top */}
-        <section aria-label="M365 Studio quick launch" className="itf-card" style={{ padding: "14px 20px", borderLeft: "4px solid var(--itf-blue)", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        {/* Quick-launch Outlook, Word, Excel, Meeting, Files at the top */}
+        <section aria-label="Microsoft 365 apps" className="itf-card" style={{ padding: "14px 20px", borderLeft: "4px solid var(--itf-blue)", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <div>
-            <b style={{ fontWeight: 600 }}>M365 Studio</b>{" "}
-            <span className="itf-muted">Create &amp; send in Ina TechFM / ISW format inside the portal</span>
+            <b style={{ fontWeight: 600 }}>Microsoft 365</b>{" "}
+            <span className="itf-muted">Create &amp; send in Ina TechFM / ISW format</span>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <Link href="/tools/m365?tool=mail" className="itf-btn" style={{ minHeight: 38 }}>Write Mail</Link>
-            <Link href="/tools/m365?tool=word" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Word Doc</Link>
-            <Link href="/tools/m365?tool=excel" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Excel Sheet</Link>
-            <Link href="/tools/m365?tool=meeting" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Meeting</Link>
-            <Link href="/tools/m365?tool=files" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Files</Link>
+            <Link href="/tools/m365?tool=mail" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><OutlookIcon />Outlook</Link>
+            <Link href="/tools/m365?tool=word" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><WordIcon />Word</Link>
+            <Link href="/tools/m365?tool=excel" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><ExcelIcon />Excel</Link>
+            <Link href="/tools/m365?tool=meeting" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><TeamsMeetingIcon />Meeting</Link>
+            <Link href="/tools/m365?tool=files" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><OneDriveIcon />Files</Link>
           </div>
         </section>
 

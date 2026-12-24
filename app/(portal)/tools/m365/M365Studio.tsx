@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { COMPANY, ISW_BRAND } from "@/lib/config";
 import { inr } from "@/lib/format";
+import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
 
 type Tool = "mail" | "word" | "excel" | "meeting" | "files";
 
@@ -63,6 +64,37 @@ export default function M365Studio({
   const [mtgStart, setMtgStart] = useState("15:00");
   const [mtgMins, setMtgMins] = useState(30);
   const [mtgAgenda, setMtgAgenda] = useState("1. Project progress\n2. Action items & next steps");
+
+  // OneDrive / SharePoint 365 template launcher state
+  const [tplBusy, setTplBusy] = useState(false);
+  const [tplMsg, setTplMsg] = useState("");
+  const [tplUrl, setTplUrl] = useState("");
+
+  async function openInOffice365(kind: "word" | "excel") {
+    setTplBusy(true);
+    setTplMsg("");
+    setTplUrl("");
+    try {
+      const title = kind === "word" ? docTitle : sheetTitle;
+      const res = await fetch("/api/m365/template", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, brand, title })
+      });
+      const d = (await res.json()) as { ok?: boolean; name?: string; webUrl?: string; message?: string };
+      if (d.ok && d.webUrl) {
+        setTplUrl(d.webUrl);
+        setTplMsg(`Created "${d.name}" in your OneDrive (ITF Portal folder).`);
+        window.open(d.webUrl, "_blank", "noopener");
+      } else {
+        setTplMsg(d.message || "Could not create Office 365 file.");
+      }
+    } catch {
+      setTplMsg("Network error.");
+    } finally {
+      setTplBusy(false);
+    }
+  }
 
   const brandLine = brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
   const ground = brand === "ISW" ? "var(--itf-isw-ground)" : "var(--itf-ground)";
@@ -220,11 +252,11 @@ export default function M365Studio({
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "space-between", alignItems: "center" }}>
         <div className="itf-toggle" role="tablist" aria-label="M365 tools">
-          <button type="button" aria-pressed={tool === "mail"} onClick={() => setTool("mail")}>Write Mail</button>
-          <button type="button" aria-pressed={tool === "word"} onClick={() => setTool("word")}>Word Doc</button>
-          <button type="button" aria-pressed={tool === "excel"} onClick={() => setTool("excel")}>Excel Sheet</button>
-          <button type="button" aria-pressed={tool === "meeting"} onClick={() => setTool("meeting")}>Meeting</button>
-          <button type="button" aria-pressed={tool === "files"} onClick={() => setTool("files")}>Files</button>
+          <button type="button" style={{ gap: 8 }} aria-pressed={tool === "mail"} onClick={() => setTool("mail")}><OutlookIcon />Outlook</button>
+          <button type="button" style={{ gap: 8 }} aria-pressed={tool === "word"} onClick={() => setTool("word")}><WordIcon />Word</button>
+          <button type="button" style={{ gap: 8 }} aria-pressed={tool === "excel"} onClick={() => setTool("excel")}><ExcelIcon />Excel</button>
+          <button type="button" style={{ gap: 8 }} aria-pressed={tool === "meeting"} onClick={() => setTool("meeting")}><TeamsMeetingIcon />Meeting</button>
+          <button type="button" style={{ gap: 8 }} aria-pressed={tool === "files"} onClick={() => setTool("files")}><OneDriveIcon />Files</button>
         </div>
         <div className="itf-toggle" aria-label="Brand style">
           <button type="button" aria-pressed={brand === "ITF"} onClick={() => setBrand("ITF")}>Ina TechFM</button>
@@ -344,10 +376,18 @@ export default function M365Studio({
               <textarea className="itf-input" rows={9} style={{ paddingBlock: 10, minHeight: 190 }} value={docBody} onChange={(e) => setDocBody(e.target.value)} />
             </label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="itf-btn" onClick={attachWordAndEmail}>Attach Word (.doc) &amp; Email →</button>
+              <button type="button" className="itf-btn" onClick={() => openInOffice365("word")} disabled={tplBusy} style={{ gap: 8 }}>
+                <WordIcon size={16} />{tplBusy ? "Creating…" : `New Word 365 (${brand} Theme)`}
+              </button>
+              <button type="button" className="itf-btn itf-btn--ghost" onClick={attachWordAndEmail}>Attach Word (.doc) &amp; Email →</button>
               <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadWordDoc}>Download Word (.doc)</button>
               <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / Save PDF</button>
             </div>
+            {tplMsg && (
+              <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--itf-blue-text)" }}>
+                {tplMsg}{tplUrl ? <> — <a href={tplUrl} target="_blank" rel="noopener">Open in Word 365 →</a></> : null}
+              </p>
+            )}
           </div>
 
           <aside className="itf-card itf-cols__side" style={{ background: ground }}>
@@ -453,10 +493,18 @@ export default function M365Studio({
           </div>
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="itf-btn" onClick={attachExcelAndEmail}>Attach Excel (.xls) &amp; Email →</button>
+            <button type="button" className="itf-btn" onClick={() => openInOffice365("excel")} disabled={tplBusy} style={{ gap: 8 }}>
+              <ExcelIcon size={16} />{tplBusy ? "Creating…" : `New Excel 365 (${brand} Theme)`}
+            </button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={attachExcelAndEmail}>Attach Excel (.xls) &amp; Email →</button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadExcelSheet}>Download Excel (.xls)</button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / Save PDF</button>
           </div>
+          {tplMsg && (
+            <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--itf-blue-text)" }}>
+              {tplMsg}{tplUrl ? <> — <a href={tplUrl} target="_blank" rel="noopener">Open in Excel 365 →</a></> : null}
+            </p>
+          )}
         </div>
       )}
 
