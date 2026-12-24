@@ -24,6 +24,12 @@ export type DirectoryPerson = {
   office: string;
 };
 
+export type PersonProfile = DirectoryPerson & {
+  phone?: string;
+  city?: string;
+  manager?: { id: string; name: string; jobTitle?: string };
+};
+
 const initialsOf = (s: string) => s.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 const hhmm = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
@@ -234,6 +240,74 @@ export async function searchPeople(query = ""): Promise<{ source: Source; items:
     }))
     .filter((p) => !needle || `${p.name} ${p.email} ${p.jobTitle}`.toLowerCase().includes(needle));
   return { source: "sample", items: fallback };
+}
+
+export async function getPersonProfile(id: string): Promise<{ source: Source; person: PersonProfile | null }> {
+  type U = {
+    id: string;
+    displayName: string;
+    mail: string | null;
+    userPrincipalName: string;
+    jobTitle: string | null;
+    department: string | null;
+    officeLocation: string | null;
+    mobilePhone?: string | null;
+    businessPhones?: string[];
+    city?: string | null;
+  };
+  const [u, mgr] = await Promise.all([
+    graph<U>(
+      `/users/${encodeURIComponent(id)}?$select=id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation,mobilePhone,businessPhones,city`
+    ),
+    graph<{ id: string; displayName: string; jobTitle?: string | null }>(
+      `/users/${encodeURIComponent(id)}/manager?$select=id,displayName,jobTitle`
+    )
+  ]);
+
+  if (u?.displayName) {
+    const email = (u.mail || u.userPrincipalName).toLowerCase();
+    return {
+      source: "graph",
+      person: {
+        id: u.id,
+        name: u.displayName,
+        email,
+        initials: initialsOf(u.displayName),
+        jobTitle: u.jobTitle || "Staff",
+        department: u.department || "Ina TechFM",
+        office: u.officeLocation || u.city || "",
+        phone: u.mobilePhone || u.businessPhones?.[0] || undefined,
+        city: u.city || undefined,
+        manager: mgr?.displayName ? { id: mgr.id, name: mgr.displayName, jobTitle: mgr.jobTitle ?? undefined } : undefined
+      }
+    };
+  }
+
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.employee.findFirst({
+      where: { OR: [{ id }, { email: id }, { entraOid: id }] },
+      include: { manager: true }
+    });
+    if (row) {
+      return {
+        source: "sample",
+        person: {
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          initials: initialsOf(row.name),
+          jobTitle: "Portal member",
+          department: row.department || "Ina TechFM",
+          office: row.city || "",
+          city: row.city || undefined,
+          manager: row.manager ? { id: row.manager.id, name: row.manager.name } : undefined
+        }
+      };
+    }
+  }
+
+  return { source: "sample", person: null };
 }
 
 function stripHtml(html: string) {

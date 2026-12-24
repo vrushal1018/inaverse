@@ -49,7 +49,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: { q?:
               <div key={p.id} className="itf-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
                 <span className="itf-avatar">{p.initials}</span>
                 <div style={{ flex: "1 1 240px" }}>
-                  <b style={{ fontWeight: 600 }}>{p.name}</b>
+                  <Link href={`/people/${encodeURIComponent(p.id)}`} style={{ fontWeight: 600, color: "var(--itf-navy)" }}>{p.name}</Link>
                   <div className="itf-muted">
                     {p.jobTitle}{p.department ? ` · ${p.department}` : ""}{p.office ? ` · ${p.office}` : ""}
                   </div>
