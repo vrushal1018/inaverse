@@ -4,7 +4,7 @@ import { fyLabel, formatNumber, gst, needsIrn, GSTIN_RE } from "../lib/invoice";
 import { rupeesInWords } from "../lib/format";
 import { rolesFromClaims, can } from "../lib/roles";
 import { isProposalExpired } from "../lib/proposals";
-import { accept, createInvoiceDraft, generateDailyReport, togglePunch, todayKey } from "../lib/store";
+import { accept, createInvoiceDraft, generateDailyReport, istDay, togglePunch, todayKey } from "../lib/store";
 
 test("Indian financial year label and invoice numbering", () => {
   assert.equal(fyLabel(new Date("2026-12-11T10:00:00+05:30")), "26-27");
@@ -101,7 +101,7 @@ test("Attendance punch preserves multiple sessions and uses IST day key", async 
 });
 
 test("Daily 6:10 PM report tracks still-in, checked-out, and portal actions", async () => {
-  const day = "2026-12-23";
+  const day = istDay();
   const u1 = `active-${Date.now()}@inatechfm.com`;
   const u2 = `done-${Date.now()}@inatechfm.com`;
   await togglePunch(u1, `${day}T04:00:00.000Z`);

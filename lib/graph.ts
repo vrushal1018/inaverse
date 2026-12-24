@@ -6,6 +6,7 @@
 import { MOCK } from "./config";
 import { getGraphToken } from "./session";
 import { listAnnouncements, type AnnouncementItem } from "./store";
+import { getPrisma } from "./prisma";
 import * as sample from "@/data/sample";
 
 export type Source = "graph" | "sample";
@@ -13,6 +14,15 @@ export type Mail = { id: string; from: string; initials: string; subject: string
 export type Meeting = { id: string; time: string; subject: string; detail: string; joinUrl?: string; webLink?: string; dayLabel?: string };
 export type CalendarInfo = { id: string; name: string; owner?: string; isDefault?: boolean };
 export type Team = { id: string; name: string; description: string; initials: string };
+export type DirectoryPerson = {
+  id: string;
+  name: string;
+  email: string;
+  initials: string;
+  jobTitle: string;
+  department: string;
+  office: string;
+};
 
 const initialsOf = (s: string) => s.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 const hhmm = (iso: string) =>
@@ -154,6 +164,76 @@ export async function getMe(fallbackName: string) {
     jobTitle: r?.jobTitle ?? "VP, Design & Projects",
     office: r?.officeLocation ?? "Thane office"
   };
+}
+
+/**
+ * Search employees from Microsoft Entra ID (/users, requires User.ReadBasic.All).
+ * Falls back to Supabase Employee table + sample directory when unconsented or in MOCK_MODE.
+ */
+export async function searchPeople(query = ""): Promise<{ source: Source; items: DirectoryPerson[] }> {
+  const needle = query.trim().toLowerCase();
+  type U = {
+    id: string;
+    displayName: string;
+    mail: string | null;
+    userPrincipalName: string;
+    jobTitle: string | null;
+    department: string | null;
+    officeLocation: string | null;
+  };
+  const r = await graph<{ value: U[] }>(
+    "/users?$top=99&$select=id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation"
+  );
+  if (r?.value) {
+    const mapped: DirectoryPerson[] = r.value
+      .filter((u) => u.displayName && (u.mail || u.userPrincipalName))
+      .map((u) => {
+        const email = (u.mail || u.userPrincipalName).toLowerCase();
+        return {
+          id: u.id,
+          name: u.displayName,
+          email,
+          initials: initialsOf(u.displayName),
+          jobTitle: u.jobTitle || "Staff",
+          department: u.department || "Ina TechFM",
+          office: u.officeLocation || ""
+        };
+      })
+      .filter((p) => !needle || `${p.name} ${p.email} ${p.jobTitle} ${p.department} ${p.office}`.toLowerCase().includes(needle))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return { source: "graph", items: mapped };
+  }
+
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.employee.findMany({ orderBy: { name: "asc" }, take: 100 });
+    const mapped: DirectoryPerson[] = rows
+      .map((e) => ({
+        id: e.id,
+        name: e.name,
+        email: e.email,
+        initials: initialsOf(e.name),
+        jobTitle: "Portal member",
+        department: e.department || "Ina TechFM",
+        office: e.city || ""
+      }))
+      .filter((p) => !needle || `${p.name} ${p.email} ${p.department} ${p.office}`.toLowerCase().includes(needle));
+    return { source: "sample", items: mapped };
+  }
+
+  const fallback: DirectoryPerson[] = sample.people
+    .filter((p) => p.initials !== "EV")
+    .map((p, i) => ({
+      id: `sp-${i}`,
+      name: p.name,
+      email: `${p.name.toLowerCase().replace(/\s+/g, ".")}@inatechfm.local`,
+      initials: p.initials,
+      jobTitle: p.detail,
+      department: "Ina TechFM",
+      office: ""
+    }))
+    .filter((p) => !needle || `${p.name} ${p.email} ${p.jobTitle}`.toLowerCase().includes(needle));
+  return { source: "sample", items: fallback };
 }
 
 function stripHtml(html: string) {

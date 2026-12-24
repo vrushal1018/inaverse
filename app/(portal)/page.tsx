@@ -75,7 +75,15 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
             <a href="#" className="itf-tile" style={{ borderTop: "3px solid var(--itf-blue)" }}><strong>KRA / KPI<PhaseTag n={2} /></strong><span className="itf-muted">Goals, monthly check-ins, quarterly scorecards for you and your team.</span></a>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 14 }}>
-            {S.moreLinks.map((x) => <a key={x} href="#" style={{ padding: "10px 14px", background: "#fff", border: "1px solid var(--itf-line)", textDecoration: "none", color: "var(--itf-navy)" }}>{x}</a>)}
+            {S.moreLinks.map((x) => (
+              <Link
+                key={x}
+                href={x.startsWith("People directory") ? "/people" : "#"}
+                style={{ padding: "10px 14px", background: "#fff", border: "1px solid var(--itf-line)", textDecoration: "none", color: "var(--itf-navy)" }}
+              >
+                {x}
+              </Link>
+            ))}
           </div>
         </section>
       </main>

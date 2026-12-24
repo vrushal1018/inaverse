@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-export default function TeamRequestForm({ defaultKind }: { defaultKind: "team" | "workspace" }) {
+export default function TeamRequestForm({ defaultKind, defaultMember }: { defaultKind: "team" | "workspace"; defaultMember?: string }) {
   const [kind, setKind] = useState<"team" | "workspace">(defaultKind);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -13,6 +13,8 @@ export default function TeamRequestForm({ defaultKind }: { defaultKind: "team" |
     setBusy(true); setErr(""); setCreated("");
     try {
       const f = new FormData(form);
+      const member = String(f.get("member") ?? "").trim();
+      const purpose = String(f.get("purpose") ?? "");
       const res = await fetch("/api/teams/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -20,7 +22,7 @@ export default function TeamRequestForm({ defaultKind }: { defaultKind: "team" |
           kind,
           dept: String(f.get("dept") ?? ""),
           city: String(f.get("city") ?? ""),
-          purpose: String(f.get("purpose") ?? "")
+          purpose: member ? `${purpose} (with ${member})` : purpose
         })
       });
       const d = await res.json();
@@ -52,6 +54,9 @@ export default function TeamRequestForm({ defaultKind }: { defaultKind: "team" |
         </label>
         <label className="itf-field">Purpose
           <input className="itf-input" name="purpose" placeholder="e.g. Sunrays 1306 site channel" required />
+        </label>
+        <label className="itf-field">Members to add (optional)
+          <input className="itf-input" name="member" defaultValue={defaultMember ?? ""} placeholder="e.g. name@inatechfmglobal.com" />
         </label>
       </div>
       {err && <p role="alert" style={{ margin: 0, color: "var(--itf-alert)", fontSize: 13 }}>{err}</p>}

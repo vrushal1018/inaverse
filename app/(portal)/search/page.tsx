@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Header from "@/components/Header";
 import { getSession } from "@/lib/session";
-import { getInbox, getMe, getTeams } from "@/lib/graph";
+import { getInbox, getMe, getTeams, searchPeople } from "@/lib/graph";
 import { listAnnouncements, listPolicies, listStoredProposals } from "@/lib/store";
 import * as S from "@/data/sample";
 
@@ -12,13 +12,14 @@ export default async function SearchPage({ searchParams }: { searchParams: { q?:
   const s = (await getSession())!;
   const q = (searchParams.q ?? "").trim();
   const needle = q.toLowerCase();
-  const [me, inbox, teams, allAnnouncements, allPolicies, allStoredProposals] = await Promise.all([
+  const [me, inbox, teams, allAnnouncements, allPolicies, allStoredProposals, directory] = await Promise.all([
     getMe(s.user.name),
     getInbox(),
     getTeams(),
     listAnnouncements(),
     listPolicies(s.user.email),
-    listStoredProposals()
+    listStoredProposals(),
+    searchPeople(q)
   ]);
 
   const announcements = allAnnouncements.filter(
@@ -27,9 +28,7 @@ export default async function SearchPage({ searchParams }: { searchParams: { q?:
   const policies = allPolicies.filter(
     (p) => !needle || `${p.title} ${p.category} ${p.summary}`.toLowerCase().includes(needle)
   );
-  const people = S.people.filter(
-    (p) => !needle || `${p.name} ${p.detail} ${p.when}`.toLowerCase().includes(needle)
-  );
+  const people = directory.items;
   const mails = inbox.items.filter(
     (m) => !needle || `${m.from} ${m.subject} ${m.preview}`.toLowerCase().includes(needle)
   );
@@ -91,12 +90,21 @@ export default async function SearchPage({ searchParams }: { searchParams: { q?:
         </section>
 
         <section className="itf-card">
-          <h2 className="itf-card-title"><b>People</b> &amp; events ({people.length})</h2>
-          {people.length === 0 ? <p className="itf-muted" style={{ margin: 0 }}>No matching people or events.</p> : people.map((p) => (
-            <div key={p.name} className="itf-row">
+          <div className="itf-card-head">
+            <h2 className="itf-card-title"><b>People</b> ({people.length})</h2>
+            <Link href="/people" style={{ fontSize: 13 }}>Full directory</Link>
+          </div>
+          {people.length === 0 ? <p className="itf-muted" style={{ margin: 0 }}>No matching people.</p> : people.slice(0, 12).map((p) => (
+            <div key={p.id} className="itf-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
               <span className="itf-avatar">{p.initials}</span>
-              <div style={{ flex: 1 }}><b style={{ fontWeight: 600 }}>{p.name}</b><div className="itf-muted">{p.detail}</div></div>
-              <span className="itf-muted">{p.when}</span>
+              <div style={{ flex: "1 1 220px" }}>
+                <b style={{ fontWeight: 600 }}>{p.name}</b>
+                <div className="itf-muted">{p.jobTitle}{p.department ? ` · ${p.department}` : ""} · {p.email}</div>
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <a href={`https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(p.email)}`} target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 34, padding: "0 12px" }}>Teams</a>
+                <Link href={`/teams/request?kind=team&member=${encodeURIComponent(p.email)}`} className="itf-btn itf-btn--ghost" style={{ minHeight: 34, padding: "0 12px" }}>Add to Team</Link>
+              </div>
             </div>
           ))}
         </section>

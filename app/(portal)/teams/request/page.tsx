@@ -8,7 +8,7 @@ import TeamRequestForm from "./TeamRequestForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Request a Team or Workspace" };
 
-export default async function TeamRequestPage({ searchParams }: { searchParams: { kind?: string } }) {
+export default async function TeamRequestPage({ searchParams }: { searchParams: { kind?: string; member?: string } }) {
   const s = (await getSession())!;
   const me = await getMe(s.user.name);
   const kind = searchParams.kind === "workspace" ? "workspace" : "team";
@@ -27,7 +27,7 @@ export default async function TeamRequestPage({ searchParams }: { searchParams: 
             Follows ITF naming (Dept · City · Purpose), includes a SharePoint library and Planner board, and routes to a manager for approval.
           </p>
         </div>
-        <TeamRequestForm defaultKind={kind} />
+        <TeamRequestForm defaultKind={kind} defaultMember={searchParams.member} />
       </main>
     </>
   );

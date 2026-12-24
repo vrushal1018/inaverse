@@ -11,6 +11,7 @@ export const GRAPH_SCOPES = [
   "email",
   "offline_access",
   "User.Read",
+  "User.ReadBasic.All",
   "Mail.ReadBasic",
   "Calendars.Read",
   "Team.ReadBasic.All",
