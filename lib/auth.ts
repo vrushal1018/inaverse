@@ -11,7 +11,7 @@ export const GRAPH_SCOPES = [
   "email",
   "offline_access",
   "User.Read",
-  "User.ReadBasic.All",
+  ...(process.env.ENABLE_M365_DIRECTORY === "true" ? ["User.ReadBasic.All"] : []),
   "Mail.ReadBasic",
   "Calendars.Read",
   "Team.ReadBasic.All",
