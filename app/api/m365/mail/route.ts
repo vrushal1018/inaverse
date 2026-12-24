@@ -9,7 +9,14 @@ const Body = z.object({
   to: z.string().trim().email("Enter a valid recipient email."),
   cc: z.string().trim().email("Enter a valid CC email.").optional().or(z.literal("")),
   subject: z.string().trim().min(2, "Enter a subject.").max(200),
-  body: z.string().trim().min(2, "Enter a message.").max(8000)
+  body: z.string().trim().min(2, "Enter a message.").max(8000),
+  attachment: z
+    .object({
+      name: z.string().trim().min(1).max(120),
+      contentType: z.string().trim().min(1).max(120),
+      contentBase64: z.string().min(1).max(4_000_000)
+    })
+    .optional()
 });
 
 function buildBrandedHtml(brand: "ITF" | "ISW", subject: string, bodyText: string, senderName: string) {
@@ -45,12 +52,16 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
 
-  const { brand, to, cc, subject, body } = parsed.data;
+  const { brand, to, cc, subject, body, attachment } = parsed.data;
   const html = buildBrandedHtml(brand, subject, body, s.user.name || s.user.email);
 
   if (MOCK) {
     await audit(s.user.email, "m365.mail_drafted", to);
-    return NextResponse.json({ sent: false, mock: true, message: "Demo mode: branded email prepared (connect M365 Mail.Send to send live)." });
+    return NextResponse.json({
+      sent: false,
+      mock: true,
+      message: `Demo mode: branded email${attachment ? ` with ${attachment.name}` : ""} prepared (connect M365 Mail.Send to send live).`
+    });
   }
 
   const token = await getGraphToken();
@@ -66,7 +77,19 @@ export async function POST(req: Request) {
         subject,
         body: { contentType: "HTML", content: html },
         toRecipients: [{ emailAddress: { address: to } }],
-        ...(cc ? { ccRecipients: [{ emailAddress: { address: cc } }] } : {})
+        ...(cc ? { ccRecipients: [{ emailAddress: { address: cc } }] } : {}),
+        ...(attachment
+          ? {
+              attachments: [
+                {
+                  "@odata.type": "#microsoft.graph.fileAttachment",
+                  name: attachment.name,
+                  contentType: attachment.contentType,
+                  contentBytes: attachment.contentBase64
+                }
+              ]
+            }
+          : {})
       },
       saveToSentItems: true
     })

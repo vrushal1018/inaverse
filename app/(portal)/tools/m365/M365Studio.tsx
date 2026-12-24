@@ -8,6 +8,14 @@ type Tool = "mail" | "word" | "excel" | "meeting" | "files";
 export type DriveFile = { id: string; name: string; webUrl: string; modified: string; kind: string };
 
 type SheetRow = { item: string; unit: string; qty: number; rate: number };
+type MailAttachment = { name: string; contentType: string; contentBase64: string };
+
+function toBase64Utf8(text: string) {
+  const bytes = new TextEncoder().encode("\ufeff" + text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
 
 export default function M365Studio({
   initialTool,
@@ -30,6 +38,7 @@ export default function M365Studio({
   const [mailBody, setMailBody] = useState("Dear Client,\n\nPlease find our update below.\n\nRegards,\n" + userName);
   const [mailBusy, setMailBusy] = useState(false);
   const [mailMsg, setMailMsg] = useState("");
+  const [attachment, setAttachment] = useState<MailAttachment | null>(null);
 
   // Word document state
   const [docTitle, setDocTitle] = useState("Technical Facility Management — Scope Note");
@@ -70,7 +79,7 @@ export default function M365Studio({
       const res = await fetch("/api/m365/mail", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brand, to, cc, subject, body: mailBody })
+        body: JSON.stringify({ brand, to, cc, subject, body: mailBody, attachment: attachment ?? undefined })
       });
       const d = (await res.json()) as { sent?: boolean; message?: string; error?: string };
       if (!d.sent) {
@@ -88,13 +97,13 @@ export default function M365Studio({
     }
   }
 
-  function downloadWordDoc() {
+  function buildWordDocHtml() {
     const htmlBody = docBody
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/\n/g, "<br/>");
-    const docHtml = `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>${docTitle}</title></head>
 <body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#0B2A4A;margin:36px;">
   <div style="border-top:4px solid #2495D3;padding-top:16px;">
@@ -110,16 +119,27 @@ export default function M365Studio({
     </div>
   </div>
 </body></html>`;
-    const blob = new Blob(["\ufeff", docHtml], { type: "application/msword" });
+  }
+
+  function downloadWordDoc() {
+    const blob = new Blob(["\ufeff", buildWordDocHtml()], { type: "application/msword" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${docTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.doc`;
+    a.download = `${(docTitle || "document").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.doc`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
-  function downloadExcelSheet() {
+  function attachWordAndEmail() {
+    const name = `${(docTitle || "document").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.doc`;
+    setAttachment({ name, contentType: "application/msword", contentBase64: toBase64Utf8(buildWordDocHtml()) });
+    setSubject(docTitle || "Document from Ina TechFM");
+    setMailBody(`${docClient ? `Dear ${docClient},\n\n` : "Dear Client,\n\n"}Please find attached ${docTitle || "our document"} on Ina TechFM letterhead.\n\nRegards,\n${userName}\n${COMPANY.legalName}`);
+    setTool("mail");
+  }
+
+  function buildExcelSheetHtml() {
     const trs = rows
       .map(
         (r, i) => `<tr>
@@ -132,7 +152,7 @@ export default function M365Studio({
         </tr>`
       )
       .join("");
-    const xlsHtml = `<!DOCTYPE html>
+    return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>${sheetTitle}</title></head>
 <body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#0B2A4A;">
   <table>
@@ -149,13 +169,24 @@ export default function M365Studio({
     <tr><td colspan="6" style="font-size:11px;color:#4F6275;padding-top:10px;">Issued by ${COMPANY.legalName} · ${COMPANY.web}</td></tr>
   </table>
 </body></html>`;
-    const blob = new Blob(["\ufeff", xlsHtml], { type: "application/vnd.ms-excel" });
+  }
+
+  function downloadExcelSheet() {
+    const blob = new Blob(["\ufeff", buildExcelSheetHtml()], { type: "application/vnd.ms-excel" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${sheetTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.xls`;
+    a.download = `${(sheetTitle || "sheet").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.xls`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function attachExcelAndEmail() {
+    const name = `${(sheetTitle || "sheet").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.xls`;
+    setAttachment({ name, contentType: "application/vnd.ms-excel", contentBase64: toBase64Utf8(buildExcelSheetHtml()) });
+    setSubject(sheetTitle || "Commercial Sheet — Ina TechFM");
+    setMailBody(`${sheetClient ? `Dear ${sheetClient},\n\n` : "Dear Client,\n\n"}Please find attached the Excel sheet (${name}) totaling ₹${inr(grandTotal)} (incl. ${gstPct}% GST).\n\nRegards,\n${userName}\n${COMPANY.legalName}`);
+    setTool("mail");
   }
 
   function downloadIcs() {
@@ -237,6 +268,12 @@ export default function M365Studio({
             </div>
             <label className="itf-field">Subject<input className="itf-input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject line" required /></label>
             <label className="itf-field">Message<textarea className="itf-input" rows={7} style={{ paddingBlock: 10, minHeight: 150 }} value={mailBody} onChange={(e) => setMailBody(e.target.value)} required /></label>
+            {attachment && (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 12px", background: "var(--itf-tint)", fontSize: 13 }}>
+                <span>Attached: <b>{attachment.name}</b></span>
+                <button type="button" className="itf-btn itf-btn--ghost" style={{ minHeight: 30, padding: "0 10px", fontSize: 12 }} onClick={() => setAttachment(null)}>Remove</button>
+              </div>
+            )}
             {mailMsg && <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--itf-blue-text)" }}>{mailMsg}</p>}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button type="submit" className="itf-btn" disabled={mailBusy}>{mailBusy ? "Sending…" : "Send via Outlook (M365)"}</button>
@@ -285,6 +322,18 @@ export default function M365Studio({
                 >
                   MOM template
                 </button>
+                <button
+                  type="button"
+                  className="itf-btn itf-btn--ghost"
+                  style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
+                  onClick={() => {
+                    setDocTitle("");
+                    setDocClient("");
+                    setDocBody("");
+                  }}
+                >
+                  Blank doc
+                </button>
               </div>
             </div>
             <div className="itf-grid-auto">
@@ -295,19 +344,9 @@ export default function M365Studio({
               <textarea className="itf-input" rows={9} style={{ paddingBlock: 10, minHeight: 190 }} value={docBody} onChange={(e) => setDocBody(e.target.value)} />
             </label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="itf-btn" onClick={downloadWordDoc}>Download Word (.doc)</button>
+              <button type="button" className="itf-btn" onClick={attachWordAndEmail}>Attach Word (.doc) &amp; Email →</button>
+              <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadWordDoc}>Download Word (.doc)</button>
               <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / Save PDF</button>
-              <button
-                type="button"
-                className="itf-btn itf-btn--ghost"
-                onClick={() => {
-                  setSubject(docTitle);
-                  setMailBody(`${docClient ? `Dear ${docClient},\n\n` : ""}${docBody}\n\nRegards,\n${userName}`);
-                  setTool("mail");
-                }}
-              >
-                Send as branded email →
-              </button>
             </div>
           </div>
 
@@ -349,6 +388,18 @@ export default function M365Studio({
                 }}
               >
                 ISW BOQ preset
+              </button>
+              <button
+                type="button"
+                className="itf-btn itf-btn--ghost"
+                style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}
+                onClick={() => {
+                  setSheetTitle("");
+                  setSheetClient("");
+                  setRows([{ item: "", unit: "", qty: 1, rate: 0 }]);
+                }}
+              >
+                Blank sheet
               </button>
               <button
                 type="button"
@@ -402,20 +453,9 @@ export default function M365Studio({
           </div>
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="itf-btn" onClick={downloadExcelSheet}>Download Excel (.xls)</button>
+            <button type="button" className="itf-btn" onClick={attachExcelAndEmail}>Attach Excel (.xls) &amp; Email →</button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadExcelSheet}>Download Excel (.xls)</button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / Save PDF</button>
-            <button
-              type="button"
-              className="itf-btn itf-btn--ghost"
-              onClick={() => {
-                setSubject(sheetTitle);
-                const summary = rows.map((r) => `• ${r.item} (${r.qty} × ₹${inr(r.rate)}) = ₹${inr(r.qty * r.rate)}`).join("\n");
-                setMailBody(`${sheetClient ? `Dear ${sheetClient},\n\n` : ""}Please find the commercial summary for ${sheetTitle}:\n\n${summary}\n\nSubtotal: ₹${inr(subtotal)}\nGST (${gstPct}%): ₹${inr(gstAmt)}\nTotal: ₹${inr(grandTotal)}\n\nRegards,\n${userName}\n${COMPANY.legalName}`);
-                setTool("mail");
-              }}
-            >
-              Email summary →
-            </button>
           </div>
         </div>
       )}
