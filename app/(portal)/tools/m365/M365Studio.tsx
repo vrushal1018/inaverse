@@ -1,10 +1,13 @@
 "use client";
 import { useState } from "react";
 import { COMPANY, ISW_BRAND } from "@/lib/config";
+import { inr } from "@/lib/format";
 
-type Tool = "mail" | "word" | "meeting" | "files";
+type Tool = "mail" | "word" | "excel" | "meeting" | "files";
 
 export type DriveFile = { id: string; name: string; webUrl: string; modified: string; kind: string };
+
+type SheetRow = { item: string; unit: string; qty: number; rate: number };
 
 export default function M365Studio({
   initialTool,
@@ -35,6 +38,16 @@ export default function M365Studio({
     "1. Executive Summary\nIna TechFM Global Solution Pvt. Ltd. proposes comprehensive technical operations and preventive maintenance.\n\n2. Scope of Services\n- 24x7 engineering & technician shift coverage\n- Planned Preventive Maintenance (PPM) for HVAC, Electrical, Plumbing & Fire\n- Monthly energy, ticket & compliance reporting"
   );
 
+  // Excel sheet state
+  const [sheetTitle, setSheetTitle] = useState("ITF Scope & Commercial Sheet");
+  const [sheetClient, setSheetClient] = useState("");
+  const [gstPct, setGstPct] = useState(18);
+  const [rows, setRows] = useState<SheetRow[]>([
+    { item: "Facility Supervisor", unit: "General shift", qty: 1, rate: 38000 },
+    { item: "HVAC Technician", unit: "3 shifts", qty: 3, rate: 26000 },
+    { item: "Electrician", unit: "3 shifts", qty: 3, rate: 24000 }
+  ]);
+
   // Meeting state
   const [mtgTitle, setMtgTitle] = useState("Client Review Meeting");
   const [mtgDate, setMtgDate] = useState(new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }));
@@ -44,6 +57,10 @@ export default function M365Studio({
 
   const brandLine = brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
   const ground = brand === "ISW" ? "var(--itf-isw-ground)" : "var(--itf-ground)";
+
+  const subtotal = rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
+  const gstAmt = Math.round((subtotal * gstPct) / 100);
+  const grandTotal = subtotal + gstAmt;
 
   async function sendMail(e: React.FormEvent) {
     e.preventDefault();
@@ -102,6 +119,45 @@ export default function M365Studio({
     URL.revokeObjectURL(url);
   }
 
+  function downloadExcelSheet() {
+    const trs = rows
+      .map(
+        (r, i) => `<tr>
+          <td style="border:1px solid #DCE4EC;padding:6px 8px;">${i + 1}</td>
+          <td style="border:1px solid #DCE4EC;padding:6px 8px;">${r.item.replace(/</g, "&lt;")}</td>
+          <td style="border:1px solid #DCE4EC;padding:6px 8px;">${r.unit.replace(/</g, "&lt;")}</td>
+          <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${r.qty}</td>
+          <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${r.rate}</td>
+          <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${(Number(r.qty) || 0) * (Number(r.rate) || 0)}</td>
+        </tr>`
+      )
+      .join("");
+    const xlsHtml = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>${sheetTitle}</title></head>
+<body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#0B2A4A;">
+  <table>
+    <tr><td colspan="6" style="font-size:18px;font-weight:700;color:#1A6FA3;">Ina TechFM — ${sheetTitle.replace(/</g, "&lt;")}</td></tr>
+    <tr><td colspan="6" style="font-size:11px;color:#4F6275;">${brandLine}${sheetClient ? ` · Client: ${sheetClient.replace(/</g, "&lt;")}` : ""}</td></tr>
+    <tr><td colspan="6"></td></tr>
+    <tr style="background:#0B2A4A;color:#FFFFFF;font-weight:600;">
+      <th style="padding:8px;">#</th><th style="padding:8px;">Item / Role</th><th style="padding:8px;">Unit / Shift</th><th style="padding:8px;">Qty</th><th style="padding:8px;">Rate (INR)</th><th style="padding:8px;">Amount (INR)</th>
+    </tr>
+    ${trs}
+    <tr><td colspan="5" style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;font-weight:600;">Subtotal</td><td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;font-weight:600;">${subtotal}</td></tr>
+    <tr><td colspan="5" style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">GST (${gstPct}%)</td><td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${gstAmt}</td></tr>
+    <tr style="background:#E3F0FA;font-weight:700;"><td colspan="5" style="border:1px solid #DCE4EC;padding:8px;text-align:right;">Total (INR)</td><td style="border:1px solid #DCE4EC;padding:8px;text-align:right;">${grandTotal}</td></tr>
+    <tr><td colspan="6" style="font-size:11px;color:#4F6275;padding-top:10px;">Issued by ${COMPANY.legalName} · ${COMPANY.web}</td></tr>
+  </table>
+</body></html>`;
+    const blob = new Blob(["\ufeff", xlsHtml], { type: "application/vnd.ms-excel" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${sheetTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function downloadIcs() {
     const startDt = new Date(`${mtgDate}T${mtgStart}:00+05:30`);
     const endDt = new Date(startDt.getTime() + mtgMins * 60000);
@@ -134,9 +190,10 @@ export default function M365Studio({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "space-between", alignItems: "center" }}>
         <div className="itf-toggle" role="tablist" aria-label="M365 tools">
           <button type="button" aria-pressed={tool === "mail"} onClick={() => setTool("mail")}>Write Mail</button>
-          <button type="button" aria-pressed={tool === "word"} onClick={() => setTool("word")}>Word Document</button>
-          <button type="button" aria-pressed={tool === "meeting"} onClick={() => setTool("meeting")}>Meeting Invite</button>
-          <button type="button" aria-pressed={tool === "files"} onClick={() => setTool("files")}>M365 Files</button>
+          <button type="button" aria-pressed={tool === "word"} onClick={() => setTool("word")}>Word Doc</button>
+          <button type="button" aria-pressed={tool === "excel"} onClick={() => setTool("excel")}>Excel Sheet</button>
+          <button type="button" aria-pressed={tool === "meeting"} onClick={() => setTool("meeting")}>Meeting</button>
+          <button type="button" aria-pressed={tool === "files"} onClick={() => setTool("files")}>Files</button>
         </div>
         <div className="itf-toggle" aria-label="Brand style">
           <button type="button" aria-pressed={brand === "ITF"} onClick={() => setBrand("ITF")}>Ina TechFM</button>
@@ -203,7 +260,33 @@ export default function M365Studio({
       {tool === "word" && (
         <div className="itf-cols">
           <div className="itf-card itf-cols__main" style={{ borderTop: "3px solid var(--itf-blue)" }}>
-            <h2 className="itf-card-title">Branded <b>Word document</b></h2>
+            <div className="itf-card-head">
+              <h2 className="itf-card-title">Branded <b>Word document</b></h2>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="itf-btn itf-btn--ghost"
+                  style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
+                  onClick={() => {
+                    setDocTitle("Site Visit & Inspection Report");
+                    setDocBody("1. Site Overview\nDate of visit:\nLocation:\n\n2. Key Observations\n- Electrical & DG panel condition\n- HVAC / Chiller status\n- Plumbing & Fire safety\n\n3. Recommended Actions\n- Immediate:\n- Preventive:");
+                  }}
+                >
+                  Site report
+                </button>
+                <button
+                  type="button"
+                  className="itf-btn itf-btn--ghost"
+                  style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
+                  onClick={() => {
+                    setDocTitle("Minutes of Meeting");
+                    setDocBody("Attendees:\nDate & Time:\n\nKey Decisions:\n1.\n2.\n\nAction Items:\n- Owner | Task | Target Date");
+                  }}
+                >
+                  MOM template
+                </button>
+              </div>
+            </div>
             <div className="itf-grid-auto">
               <label className="itf-field">Document title<input className="itf-input" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} /></label>
               <label className="itf-field">Prepared for (client)<input className="itf-input" value={docClient} onChange={(e) => setDocClient(e.target.value)} placeholder="Client name / company" /></label>
@@ -240,6 +323,100 @@ export default function M365Studio({
               <div className="itf-muted" style={{ fontSize: 11 }}>{COMPANY.legalName} · {COMPANY.badge}</div>
             </div>
           </aside>
+        </div>
+      )}
+
+      {tool === "excel" && (
+        <div className="itf-card" style={{ borderTop: "3px solid var(--itf-blue)", background: "#fff" }}>
+          <div className="itf-card-head">
+            <div>
+              <p className="itf-eyebrow">{brandLine}</p>
+              <h2 className="itf-card-title">Branded <b>Excel sheet</b></h2>
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="itf-btn itf-btn--ghost"
+                style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}
+                onClick={() => {
+                  setBrand("ISW");
+                  setSheetTitle("ISW Interior Works BOQ");
+                  setRows([
+                    { item: "Modular Kitchen & Loft", unit: "Lump sum", qty: 1, rate: 420000 },
+                    { item: "Master Bedroom Wardrobe", unit: "Sq.ft", qty: 95, rate: 1850 },
+                    { item: "False Ceiling & Electrical", unit: "Sq.ft", qty: 850, rate: 140 }
+                  ]);
+                }}
+              >
+                ISW BOQ preset
+              </button>
+              <button
+                type="button"
+                className="itf-btn itf-btn--ghost"
+                style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}
+                onClick={() => setRows((xs) => [...xs, { item: "New line item", unit: "Unit", qty: 1, rate: 0 }])}
+              >
+                + Add row
+              </button>
+            </div>
+          </div>
+
+          <div className="itf-grid-auto">
+            <label className="itf-field">Sheet title<input className="itf-input" value={sheetTitle} onChange={(e) => setSheetTitle(e.target.value)} /></label>
+            <label className="itf-field">Client (optional)<input className="itf-input" value={sheetClient} onChange={(e) => setSheetClient(e.target.value)} placeholder="Client name" /></label>
+            <label className="itf-field">GST %<input className="itf-input" type="number" min={0} max={28} value={gstPct} onChange={(e) => setGstPct(Number(e.target.value))} /></label>
+          </div>
+
+          <div className="itf-scroll-x">
+            <table className="itf-prop__table">
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "left" }}>Item / Role</th>
+                  <th style={{ textAlign: "left" }}>Unit / Shift</th>
+                  <th className="itf-num">Qty</th>
+                  <th className="itf-num">Rate (₹)</th>
+                  <th className="itf-num">Amount (₹)</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i}>
+                    <td><input className="itf-input" style={{ minHeight: 36 }} value={r.item} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, item: e.target.value } : x)))} /></td>
+                    <td><input className="itf-input" style={{ minHeight: 36 }} value={r.unit} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} /></td>
+                    <td><input className="itf-input itf-num" style={{ minHeight: 36, width: 80 }} type="number" min={0} value={r.qty} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} /></td>
+                    <td><input className="itf-input itf-num" style={{ minHeight: 36, width: 110 }} type="number" min={0} value={r.rate} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, rate: Number(e.target.value) } : x)))} /></td>
+                    <td className="itf-num" style={{ fontWeight: 600 }}>{inr((Number(r.qty) || 0) * (Number(r.rate) || 0))}</td>
+                    <td className="itf-num">
+                      {rows.length > 1 && (
+                        <button type="button" className="itf-btn itf-btn--ghost" style={{ minHeight: 32, padding: "0 8px" }} onClick={() => setRows((xs) => xs.filter((_, j) => j !== i))}>×</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                <tr><td colSpan={4} style={{ textAlign: "right", fontWeight: 600 }}>Subtotal</td><td className="itf-num" style={{ fontWeight: 600 }}>₹{inr(subtotal)}</td><td /></tr>
+                <tr><td colSpan={4} style={{ textAlign: "right" }}>GST ({gstPct}%)</td><td className="itf-num">₹{inr(gstAmt)}</td><td /></tr>
+                <tr style={{ background: "var(--itf-tint)" }}><td colSpan={4} style={{ textAlign: "right", fontWeight: 700 }}>Grand Total</td><td className="itf-num" style={{ fontWeight: 700, fontSize: 16 }}>₹{inr(grandTotal)}</td><td /></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="itf-btn" onClick={downloadExcelSheet}>Download Excel (.xls)</button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / Save PDF</button>
+            <button
+              type="button"
+              className="itf-btn itf-btn--ghost"
+              onClick={() => {
+                setSubject(sheetTitle);
+                const summary = rows.map((r) => `• ${r.item} (${r.qty} × ₹${inr(r.rate)}) = ₹${inr(r.qty * r.rate)}`).join("\n");
+                setMailBody(`${sheetClient ? `Dear ${sheetClient},\n\n` : ""}Please find the commercial summary for ${sheetTitle}:\n\n${summary}\n\nSubtotal: ₹${inr(subtotal)}\nGST (${gstPct}%): ₹${inr(gstAmt)}\nTotal: ₹${inr(grandTotal)}\n\nRegards,\n${userName}\n${COMPANY.legalName}`);
+                setTool("mail");
+              }}
+            >
+              Email summary →
+            </button>
+          </div>
         </div>
       )}
 
@@ -281,4 +458,3 @@ export default function M365Studio({
     </div>
   );
 }
-

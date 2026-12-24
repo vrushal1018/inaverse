@@ -45,7 +45,7 @@ export default async function M365ToolsPage({ searchParams }: { searchParams: { 
   const s = (await getSession())!;
   const [me, files] = await Promise.all([getMe(s.user.name), getRecentFiles()]);
   const t = searchParams.tool;
-  const initialTool = t === "word" || t === "meeting" || t === "files" ? t : "mail";
+  const initialTool = t === "word" || t === "excel" || t === "meeting" || t === "files" ? t : "mail";
 
   return (
     <>

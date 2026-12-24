@@ -58,7 +58,23 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <PunchButton initial={punch} />
             <Link href="/leave" className="itf-btn itf-btn--ghost">Apply leave</Link>
+            <Link href="/tools/m365" className="itf-btn itf-btn--ghost">M365 Studio</Link>
             <a href="#" className="itf-btn itf-btn--ghost">Raise IT ticket</a>
+          </div>
+        </section>
+
+        {/* Quick-launch M365 Studio bar at the top */}
+        <section aria-label="M365 Studio quick launch" className="itf-card" style={{ padding: "14px 20px", borderLeft: "4px solid var(--itf-blue)", flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div>
+            <b style={{ fontWeight: 600 }}>M365 Studio</b>{" "}
+            <span className="itf-muted">Create &amp; send in Ina TechFM / ISW format inside the portal</span>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <Link href="/tools/m365?tool=mail" className="itf-btn" style={{ minHeight: 38 }}>Write Mail</Link>
+            <Link href="/tools/m365?tool=word" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Word Doc</Link>
+            <Link href="/tools/m365?tool=excel" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Excel Sheet</Link>
+            <Link href="/tools/m365?tool=meeting" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Meeting</Link>
+            <Link href="/tools/m365?tool=files" className="itf-btn itf-btn--ghost" style={{ minHeight: 38 }}>Files</Link>
           </div>
         </section>
 
