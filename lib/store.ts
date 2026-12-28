@@ -94,6 +94,7 @@ export type DailyReportRow = {
   firstIn?: string;
   lastOut?: string;
   hoursWorked: string;
+  location?: { lat: number; lng: number };
   actionCount: number;
   actions: string[];
 };
@@ -983,6 +984,7 @@ export async function generateDailyReport(dayStr = istDay(), triggerBy = "system
     .map(([email, p]) => {
       const last = p.sessions[p.sessions.length - 1];
       const status: DailyReportRow["status"] = !last ? "offline" : !last.out ? "still_in" : "checked_out";
+      const located = p.sessions.find((s) => typeof s.lat === "number" && typeof s.lng === "number");
       return {
         email,
         name: p.name,
@@ -990,6 +992,7 @@ export async function generateDailyReport(dayStr = istDay(), triggerBy = "system
         firstIn: fmtIstTime(p.sessions[0]?.in),
         lastOut: fmtIstTime(last?.out),
         hoursWorked: fmtHours(p.sessions, nowMs),
+        location: located ? { lat: located.lat!, lng: located.lng! } : undefined,
         actionCount: p.actions.length,
         actions: p.actions
       };

@@ -9,7 +9,7 @@ function tryCoords(): Promise<{ lat: number; lng: number } | undefined> {
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
       () => resolve(undefined),
-      { timeout: 1500, maximumAge: 60_000 }
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60_000 }
     );
   });
 }

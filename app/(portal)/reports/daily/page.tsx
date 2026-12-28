@@ -113,6 +113,7 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
                         <th>Status</th>
                         <th>In / Out (IST)</th>
                         <th className="itf-num">Hours</th>
+                        <th>Location</th>
                         <th>Portal work completed</th>
                       </tr>
                     </thead>
@@ -129,6 +130,20 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
                             {r.firstIn ? `${r.firstIn} → ${r.lastOut ?? "Active"}` : "—"}
                           </td>
                           <td className="itf-num">{r.hoursWorked}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            {r.location ? (
+                              <a
+                                href={`https://maps.google.com/?q=${r.location.lat},${r.location.lng}`}
+                                target="_blank"
+                                rel="noopener"
+                                style={{ fontSize: 13, color: "var(--itf-blue-text)" }}
+                              >
+                                View map
+                              </a>
+                            ) : (
+                              <span className="itf-muted">—</span>
+                            )}
+                          </td>
                           <td>
                             {r.actions.length === 0 ? (
                               <span className="itf-muted">No portal actions</span>
