@@ -6,6 +6,7 @@ export type ShareAccessMode = "authenticated" | "link" | "private";
 export type WordShareContent = {
   client?: string;
   body: string;
+  format?: "text" | "html";
 };
 
 export type SheetRow = {
@@ -32,6 +33,15 @@ function escHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** Strip scripts, iframes, and inline event handlers from rich Word HTML. */
+export function sanitizeDocHtml(raw: string): string {
+  return raw
+    .replace(/<\s*(script|style|iframe|object|embed|form|input|button)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+    .replace(/<\s*(script|style|iframe|object|embed|link|meta)[^>]*\/?>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript\s*:/gi, "");
+}
+
 export function safeFileSlug(title: string, fallback = "document") {
   return (title || fallback).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || fallback;
 }
@@ -41,11 +51,15 @@ export function buildWordDocumentHtml(opts: {
   brand: "ITF" | "ISW";
   client?: string;
   body: string;
+  format?: "text" | "html";
   authorName: string;
   authorEmail?: string;
 }) {
   const brandLine = opts.brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
-  const htmlBody = escHtml(opts.body).replace(/\n/g, "<br/>");
+  const htmlBody =
+    opts.format === "html"
+      ? sanitizeDocHtml(opts.body)
+      : escHtml(opts.body).replace(/\n/g, "<br/>");
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>${escHtml(opts.title)}</title></head>
 <body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#0B2A4A;margin:36px;">

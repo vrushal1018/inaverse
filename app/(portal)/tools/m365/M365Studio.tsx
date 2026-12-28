@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { COMPANY, ISW_BRAND } from "@/lib/config";
 import { inr } from "@/lib/format";
 import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
+import WordRichEditor from "@/components/WordRichEditor";
 import {
   buildExcelWorkbookHtml,
   buildWordDocumentHtml,
@@ -61,7 +62,7 @@ export default function M365Studio({
   const [docTitle, setDocTitle] = useState("Technical Facility Management — Scope Note");
   const [docClient, setDocClient] = useState("");
   const [docBody, setDocBody] = useState(
-    "1. Executive Summary\nIna TechFM Global Solution Pvt. Ltd. proposes comprehensive technical operations and preventive maintenance.\n\n2. Scope of Services\n- 24x7 engineering & technician shift coverage\n- Planned Preventive Maintenance (PPM) for HVAC, Electrical, Plumbing & Fire\n- Monthly energy, ticket & compliance reporting"
+    "<h2>1. Executive Summary</h2><p>Ina TechFM Global Solution Pvt. Ltd. proposes comprehensive technical operations and preventive maintenance.</p><h2>2. Scope of Services</h2><ul><li>24×7 engineering &amp; technician shift coverage</li><li>Planned Preventive Maintenance (PPM) for HVAC, Electrical, Plumbing &amp; Fire</li><li>Monthly energy, ticket &amp; compliance reporting</li></ul>"
   );
 
   // Multi-sheet Excel workbook state
@@ -131,7 +132,7 @@ export default function M365Studio({
       const title = fileType === "word" ? docTitle.trim() : sheetTitle.trim();
       const content =
         fileType === "word"
-          ? { client: docClient.trim() || undefined, body: docBody }
+          ? { client: docClient.trim() || undefined, body: docBody, format: "html" as const }
           : { client: sheetClient.trim() || undefined, gstPct, sheets };
       const expiresInDays = shareExpiry === "7" ? 7 : shareExpiry === "30" ? 30 : null;
 
@@ -254,6 +255,7 @@ export default function M365Studio({
       brand,
       client: docClient,
       body: docBody,
+      format: "html",
       authorName: userName,
       authorEmail: userEmail
     });
@@ -272,6 +274,7 @@ export default function M365Studio({
       brand,
       client: docClient,
       body: docBody,
+      format: "html",
       authorName: userName,
       authorEmail: userEmail
     });
@@ -479,82 +482,65 @@ export default function M365Studio({
       )}
 
       {tool === "word" && (
-        <div className="itf-cols">
-          <div className="itf-card itf-cols__main" style={{ borderTop: "3px solid var(--itf-blue)" }}>
-            <div className="itf-card-head">
-              <h2 className="itf-card-title">Branded <b>Word document</b></h2>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="itf-btn itf-btn--ghost"
-                  style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
-                  onClick={() => {
-                    setDocTitle("Site Visit & Inspection Report");
-                    setDocBody("1. Site Overview\nDate of visit:\nLocation:\n\n2. Key Observations\n- Electrical & DG panel condition\n- HVAC / Chiller status\n- Plumbing & Fire safety\n\n3. Recommended Actions\n- Immediate:\n- Preventive:");
-                  }}
-                >
-                  Site report
-                </button>
-                <button
-                  type="button"
-                  className="itf-btn itf-btn--ghost"
-                  style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
-                  onClick={() => {
-                    setDocTitle("Minutes of Meeting");
-                    setDocBody("Attendees:\nDate & Time:\n\nKey Decisions:\n1.\n2.\n\nAction Items:\n- Owner | Task | Target Date");
-                  }}
-                >
-                  MOM template
-                </button>
-                <button
-                  type="button"
-                  className="itf-btn itf-btn--ghost"
-                  style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
-                  onClick={() => {
-                    setDocTitle("");
-                    setDocClient("");
-                    setDocBody("");
-                  }}
-                >
-                  Blank doc
-                </button>
-              </div>
-            </div>
-            <div className="itf-grid-auto">
-              <label className="itf-field">Document title<input className="itf-input" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} /></label>
-              <label className="itf-field">Prepared for (client)<input className="itf-input" value={docClient} onChange={(e) => setDocClient(e.target.value)} placeholder="Client name / company" /></label>
-            </div>
-            <label className="itf-field">Document content
-              <textarea className="itf-input" rows={9} style={{ paddingBlock: 10, minHeight: 190 }} value={docBody} onChange={(e) => setDocBody(e.target.value)} />
-            </label>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="itf-btn" onClick={() => openInOffice365("word")} disabled={tplBusy} style={{ gap: 8 }}>
-                <WordIcon size={16} />{tplBusy ? "Creating…" : `New Word 365 (${brand} Theme)`}
+        <div className="itf-card" style={{ borderTop: "3px solid var(--itf-blue)", gap: 16 }}>
+          <div className="itf-card-head">
+            <h2 className="itf-card-title">Branded <b>Word document</b></h2>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="itf-btn itf-btn--ghost"
+                style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
+                onClick={() => {
+                  setDocTitle("Site Visit & Inspection Report");
+                  setDocBody("<h2>1. Site Overview</h2><p>Date of visit: <br/>Location: </p><h2>2. Key Observations</h2><ul><li>Electrical &amp; DG panel condition</li><li>HVAC / Chiller status</li><li>Plumbing &amp; Fire safety</li></ul><h2>3. Recommended Actions</h2><ul><li>Immediate:</li><li>Preventive:</li></ul>");
+                }}
+              >
+                Site report
               </button>
-              <button type="button" className="itf-btn itf-btn--ghost" onClick={attachWordAndEmail}>Attach Word (.doc) &amp; Email →</button>
-              <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadWordDoc}>Download (.doc)</button>
-              <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / PDF</button>
+              <button
+                type="button"
+                className="itf-btn itf-btn--ghost"
+                style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
+                onClick={() => {
+                  setDocTitle("Minutes of Meeting");
+                  setDocBody("<p><b>Attendees:</b> <br/><b>Date &amp; Time:</b> </p><h2>Key Decisions</h2><ol><li></li><li></li></ol><h2>Action Items</h2><ul><li>Owner | Task | Target Date</li></ul>");
+                }}
+              >
+                MOM template
+              </button>
+              <button
+                type="button"
+                className="itf-btn itf-btn--ghost"
+                style={{ minHeight: 32, padding: "0 10px", fontSize: 12 }}
+                onClick={() => {
+                  setDocTitle("");
+                  setDocClient("");
+                  setDocBody("<p><br/></p>");
+                }}
+              >
+                Blank doc
+              </button>
             </div>
-            {tplMsg && (
-              <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--itf-blue-text)" }}>
-                {tplMsg}{tplUrl ? <> — <a href={tplUrl} target="_blank" rel="noopener">Open in Word 365 →</a></> : null}
-              </p>
-            )}
-            {shareBar("word")}
           </div>
-
-          <aside className="itf-card itf-cols__side" style={{ background: ground }}>
-            <p className="itf-eyebrow">Letterhead preview</p>
-            <div style={{ background: "#fff", borderTop: "4px solid var(--itf-blue)", padding: 20, fontSize: 13 }}>
-              <div style={{ fontWeight: 700, color: "var(--itf-blue-text)", fontSize: 17 }}>Ina <span style={{ fontWeight: 300 }}>TechFM</span></div>
-              <div className="itf-muted" style={{ fontSize: 11, marginBottom: 14 }}>{brandLine}</div>
-              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>{docTitle || "Document title"}</div>
-              {docClient && <div className="itf-muted" style={{ marginBottom: 10 }}>Prepared for: <b>{docClient}</b></div>}
-              <div style={{ whiteSpace: "pre-line", color: "var(--itf-body)" }}>{docBody}</div>
-              <hr style={{ border: 0, borderTop: "1px solid var(--itf-line-2)", margin: "16px 0 8px" }} />
-              <div className="itf-muted" style={{ fontSize: 11 }}>{COMPANY.legalName} · {COMPANY.badge}</div>
-            </div>
-          </aside>
+          <div className="itf-grid-auto">
+            <label className="itf-field">Document title<input className="itf-input" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} /></label>
+            <label className="itf-field">Prepared for (client)<input className="itf-input" value={docClient} onChange={(e) => setDocClient(e.target.value)} placeholder="Client name / company" /></label>
+          </div>
+          <WordRichEditor title={docTitle} client={docClient} brandLine={brandLine} value={docBody} onChange={setDocBody} />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="itf-btn" onClick={() => openInOffice365("word")} disabled={tplBusy} style={{ gap: 8 }}>
+              <WordIcon size={16} />{tplBusy ? "Creating…" : `New Word 365 (${brand} Theme)`}
+            </button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={attachWordAndEmail}>Attach Word (.doc) &amp; Email →</button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadWordDoc}>Download (.doc)</button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / PDF</button>
+          </div>
+          {tplMsg && (
+            <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--itf-blue-text)" }}>
+              {tplMsg}{tplUrl ? <> — <a href={tplUrl} target="_blank" rel="noopener">Open in Word 365 →</a></> : null}
+            </p>
+          )}
+          {shareBar("word")}
         </div>
       )}
 

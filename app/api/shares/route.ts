@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 const WordContent = z.object({
   client: z.string().trim().max(120).optional(),
-  body: z.string().max(100_000)
+  body: z.string().max(100_000),
+  format: z.enum(["text", "html"]).optional()
 });
 
 const SheetRow = z.object({

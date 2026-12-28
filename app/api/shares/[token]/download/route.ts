@@ -44,6 +44,7 @@ export async function GET(_req: Request, { params }: { params: { token: string }
       brand: share.brand,
       client: c.client,
       body: c.body,
+      format: c.format,
       authorName: share.ownerName,
       authorEmail: share.ownerEmail
     });

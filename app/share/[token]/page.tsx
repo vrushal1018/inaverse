@@ -8,7 +8,7 @@ import { COMPANY, ISW_BRAND } from "@/lib/config";
 import { getSession } from "@/lib/session";
 import { can } from "@/lib/roles";
 import { getDocumentShare } from "@/lib/store";
-import type { ExcelShareContent, WordShareContent } from "@/lib/document-brand";
+import { sanitizeDocHtml, type ExcelShareContent, type WordShareContent } from "@/lib/document-brand";
 
 export const dynamic = "force-dynamic";
 
@@ -225,9 +225,17 @@ export default async function SharedDocumentPage({ params }: { params: { token: 
                   <Wordmark size={18} />
                   <div className="itf-muted" style={{ fontSize: 12, marginTop: 4 }}>{brandLine}</div>
                 </div>
-                <div style={{ whiteSpace: "pre-line" }}>
-                  {(share.content as WordShareContent).body}
-                </div>
+                {(share.content as WordShareContent).format === "html" ? (
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: sanitizeDocHtml((share.content as WordShareContent).body)
+                    }}
+                  />
+                ) : (
+                  <div style={{ whiteSpace: "pre-line" }}>
+                    {(share.content as WordShareContent).body}
+                  </div>
+                )}
               </article>
             )}
           </div>
