@@ -51,7 +51,12 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
       <main className="itf-wrap itf-main">
         <div className="itf-card-head">
           <div>
-            <Link href="/" style={{ fontSize: 13 }}>← Back to dashboard</Link>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
+              <Link href="/">← Back to dashboard</Link>
+              {can(s.user.roles, "hr", "admin") && (
+                <Link href={`/attendance?day=${encodeURIComponent(day)}`}>Live punch-in / punch-out log →</Link>
+              )}
+            </div>
             <p className="itf-eyebrow" style={{ marginTop: 14 }}>Automated 6:10 PM IST closeout</p>
             <h1 style={{ margin: "8px 0 6px", fontSize: "clamp(28px, 3.4vw, 40px)" }}>
               Daily activity <b style={{ color: "var(--itf-blue-text)" }}>report</b><PhaseTag n={2} />

@@ -1176,6 +1176,83 @@ export async function listDocumentSharesByOwner(ownerEmail: string): Promise<Doc
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+export type AttendanceLogRow = {
+  email: string;
+  name: string;
+  status: "punched_in" | "punched_out" | "not_punched";
+  firstIn?: string;
+  lastOut?: string;
+  hoursWorked: string;
+  sessions: { in: string; out?: string; lat?: number; lng?: number }[];
+};
+
+/** Live punch-in / punch-out log across all employees for a given IST day (HR & Admin only). */
+export async function listAttendanceForDay(dayStr = istDay()): Promise<AttendanceLogRow[]> {
+  const nowMs = Date.now();
+  const prisma = getPrisma();
+  const people = new Map<string, { name: string; sessions: PunchSession[] }>();
+  const ensure = (email: string, name?: string) => {
+    let p = people.get(email);
+    if (!p) {
+      p = { name: name || email.split("@")[0], sessions: [] };
+      people.set(email, p);
+    } else if (name && p.name === email.split("@")[0]) {
+      p.name = name;
+    }
+    return p;
+  };
+
+  if (prisma) {
+    const dayDate = new Date(`${dayStr}T00:00:00.000Z`);
+    const [employees, punches] = await Promise.all([
+      prisma.employee.findMany({ orderBy: { name: "asc" } }),
+      prisma.attendancePunch.findMany({ where: { day: dayDate }, include: { employee: true } })
+    ]);
+    for (const e of employees) ensure(e.email, e.name);
+    for (const pu of punches) {
+      const p = ensure(pu.employee.email, pu.employee.name);
+      const sess = Array.isArray(pu.sessions) ? (pu.sessions as unknown as PunchSession[]) : [];
+      if (sess.length > 0) p.sessions = sess;
+      else if (pu.inAt) p.sessions = [{ in: pu.inAt.toISOString(), out: pu.outAt?.toISOString() }];
+    }
+  } else {
+    for (const [k, sessions] of db.punches.entries()) {
+      const idx = k.lastIndexOf(":");
+      const email = idx > 0 ? k.slice(0, idx) : k;
+      const d = idx > 0 ? k.slice(idx + 1) : "";
+      if (d === dayStr) {
+        const p = ensure(email);
+        p.sessions = sessions;
+      }
+    }
+  }
+
+  return Array.from(people.entries())
+    .map(([email, p]) => {
+      const last = p.sessions[p.sessions.length - 1];
+      const status: AttendanceLogRow["status"] = !last
+        ? "not_punched"
+        : !last.out
+          ? "punched_in"
+          : "punched_out";
+      return {
+        email,
+        name: p.name,
+        status,
+        firstIn: fmtIstTime(p.sessions[0]?.in),
+        lastOut: fmtIstTime(last?.out),
+        hoursWorked: fmtHours(p.sessions, nowMs),
+        sessions: p.sessions.map((s) => ({
+          in: fmtIstTime(s.in) ?? s.in,
+          out: s.out ? fmtIstTime(s.out) : undefined,
+          lat: s.lat,
+          lng: s.lng
+        }))
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function revokeDocumentShare(token: string, who: string, isAdmin = false): Promise<DocumentShareRecord | null> {
   const prisma = getPrisma();
   if (prisma) {
