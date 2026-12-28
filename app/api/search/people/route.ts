@@ -15,3 +15,4 @@ export async function GET(req: Request) {
   const res = await searchPeople(q);
   return NextResponse.json({ source: res.source, items: res.items.slice(0, 8) });
 }
+
