@@ -113,6 +113,6 @@ h1, h2, h3 { margin: 0; font-weight: 300; letter-spacing: -0.02em; line-height: 
 .itf-prop__table th { background: var(--itf-blue-text); color: #fff; font-weight: 600; font-size: 13px; padding: 11px 10px; border: 1px solid var(--itf-blue-text); }
 .itf-prop__table td { padding: 11px 10px; border: 1px solid #d5dee7; }
 @media print {
-  .itf-header, .itf-footer, form, .itf-toggle { display: none !important; }
+  .itf-header, .itf-footer, form, .itf-toggle, .itf-no-print { display: none !important; }
   body { background: #fff; }
 }

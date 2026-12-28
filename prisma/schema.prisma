@@ -239,3 +239,20 @@ model DailyReport {
   summary     Json
   rows        Json
 }
+
+model DocumentShare {
+  id            String    @id @default(cuid())
+  shareToken    String    @unique         // unguessable token for /share/[token]
+  title         String
+  description   String?
+  fileType      String                    // "word" | "excel" (extensible)
+  brand         Brand     @default(ITF)
+  content       Json                      // structured doc or multi-sheet workbook data
+  ownerEmail    String
+  ownerName     String
+  accessMode    String    @default("authenticated") // "authenticated" | "link" | "private"
+  allowDownload Boolean   @default(true)
+  expiresAt     DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+}

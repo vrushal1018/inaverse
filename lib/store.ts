@@ -4,8 +4,10 @@
  * falls back to an in-memory store for zero-config local dev and unit tests.
  */
 import type { PrismaClient } from "@prisma/client";
+import { randomBytes } from "crypto";
 import { formatNumber, type DocType } from "./invoice";
 import type { ItfProposal } from "./proposals";
+import type { ShareAccessMode, ShareContent, ShareFileType } from "./document-brand";
 import { getPrisma } from "./prisma";
 import * as sample from "../data/sample";
 
@@ -109,6 +111,23 @@ export type DailyReportData = {
   rows: DailyReportRow[];
 };
 
+export type DocumentShareRecord = {
+  id: string;
+  shareToken: string;
+  title: string;
+  description?: string;
+  fileType: ShareFileType;
+  brand: "ITF" | "ISW";
+  content: ShareContent;
+  ownerEmail: string;
+  ownerName: string;
+  accessMode: ShareAccessMode;
+  allowDownload: boolean;
+  expiresAt?: string;
+  revokedAt?: string;
+  createdAt: string;
+};
+
 type DB = {
   approvals: Approval[];
   punches: Map<string, PunchSession[]>;
@@ -123,6 +142,7 @@ type DB = {
   proposals: Map<string, ItfProposal>;
   rateLimits: Map<string, number[]>;
   dailyReports: Map<string, DailyReportData>;
+  documentShares: Map<string, DocumentShareRecord>;
 };
 
 const SEEDED_POLICIES: Omit<PolicyItem, "ackedAt">[] = [
@@ -164,7 +184,8 @@ const db: DB =
     ],
     proposals: new Map(),
     rateLimits: new Map(),
-    dailyReports: new Map()
+    dailyReports: new Map(),
+    documentShares: new Map()
   });
 
 async function ensureEmployee(prisma: PrismaClient, email: string, name?: string) {
@@ -1023,4 +1044,170 @@ export async function getDailyReport(dayStr = istDay()): Promise<DailyReportData
     };
   }
   return db.dailyReports.get(dayStr) ?? null;
+}
+
+export async function createDocumentShare(input: {
+  title: string;
+  description?: string;
+  fileType: ShareFileType;
+  brand: "ITF" | "ISW";
+  content: ShareContent;
+  ownerEmail: string;
+  ownerName: string;
+  accessMode: ShareAccessMode;
+  allowDownload: boolean;
+  expiresInDays?: number | null;
+}): Promise<DocumentShareRecord> {
+  const shareToken = randomBytes(16).toString("base64url");
+  const expiresAtDate =
+    input.expiresInDays && input.expiresInDays > 0
+      ? new Date(Date.now() + input.expiresInDays * 24 * 60 * 60 * 1000)
+      : null;
+
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.documentShare.create({
+      data: {
+        shareToken,
+        title: input.title,
+        description: input.description || null,
+        fileType: input.fileType,
+        brand: input.brand,
+        content: input.content as unknown as object,
+        ownerEmail: input.ownerEmail,
+        ownerName: input.ownerName,
+        accessMode: input.accessMode,
+        allowDownload: input.allowDownload,
+        expiresAt: expiresAtDate
+      }
+    });
+    await audit(input.ownerEmail, "document.shared", shareToken);
+    return {
+      id: row.id,
+      shareToken: row.shareToken,
+      title: row.title,
+      description: row.description ?? undefined,
+      fileType: row.fileType as ShareFileType,
+      brand: row.brand as "ITF" | "ISW",
+      content: row.content as unknown as ShareContent,
+      ownerEmail: row.ownerEmail,
+      ownerName: row.ownerName,
+      accessMode: row.accessMode as ShareAccessMode,
+      allowDownload: row.allowDownload,
+      expiresAt: row.expiresAt?.toISOString(),
+      revokedAt: row.revokedAt?.toISOString(),
+      createdAt: row.createdAt.toISOString()
+    };
+  }
+
+  const record: DocumentShareRecord = {
+    id: crypto.randomUUID(),
+    shareToken,
+    title: input.title,
+    description: input.description || undefined,
+    fileType: input.fileType,
+    brand: input.brand,
+    content: input.content,
+    ownerEmail: input.ownerEmail,
+    ownerName: input.ownerName,
+    accessMode: input.accessMode,
+    allowDownload: input.allowDownload,
+    expiresAt: expiresAtDate?.toISOString(),
+    createdAt: new Date().toISOString()
+  };
+  db.documentShares.set(shareToken, record);
+  await audit(input.ownerEmail, "document.shared", shareToken);
+  return record;
+}
+
+export async function getDocumentShare(token: string): Promise<DocumentShareRecord | null> {
+  if (!/^[A-Za-z0-9_-]{12,64}$/.test(token)) return null;
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.documentShare.findUnique({ where: { shareToken: token } });
+    if (!row) return null;
+    return {
+      id: row.id,
+      shareToken: row.shareToken,
+      title: row.title,
+      description: row.description ?? undefined,
+      fileType: row.fileType as ShareFileType,
+      brand: row.brand as "ITF" | "ISW",
+      content: row.content as unknown as ShareContent,
+      ownerEmail: row.ownerEmail,
+      ownerName: row.ownerName,
+      accessMode: row.accessMode as ShareAccessMode,
+      allowDownload: row.allowDownload,
+      expiresAt: row.expiresAt?.toISOString(),
+      revokedAt: row.revokedAt?.toISOString(),
+      createdAt: row.createdAt.toISOString()
+    };
+  }
+  return db.documentShares.get(token) ?? null;
+}
+
+export async function listDocumentSharesByOwner(ownerEmail: string): Promise<DocumentShareRecord[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.documentShare.findMany({
+      where: { ownerEmail },
+      orderBy: { createdAt: "desc" },
+      take: 25
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      shareToken: row.shareToken,
+      title: row.title,
+      description: row.description ?? undefined,
+      fileType: row.fileType as ShareFileType,
+      brand: row.brand as "ITF" | "ISW",
+      content: row.content as unknown as ShareContent,
+      ownerEmail: row.ownerEmail,
+      ownerName: row.ownerName,
+      accessMode: row.accessMode as ShareAccessMode,
+      allowDownload: row.allowDownload,
+      expiresAt: row.expiresAt?.toISOString(),
+      revokedAt: row.revokedAt?.toISOString(),
+      createdAt: row.createdAt.toISOString()
+    }));
+  }
+  return Array.from(db.documentShares.values())
+    .filter((r) => r.ownerEmail === ownerEmail)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function revokeDocumentShare(token: string, who: string, isAdmin = false): Promise<DocumentShareRecord | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const existing = await prisma.documentShare.findUnique({ where: { shareToken: token } });
+    if (!existing) return null;
+    if (existing.ownerEmail !== who && !isAdmin) return null;
+    const row = await prisma.documentShare.update({
+      where: { shareToken: token },
+      data: { revokedAt: new Date() }
+    });
+    await audit(who, "document.share_revoked", token);
+    return {
+      id: row.id,
+      shareToken: row.shareToken,
+      title: row.title,
+      description: row.description ?? undefined,
+      fileType: row.fileType as ShareFileType,
+      brand: row.brand as "ITF" | "ISW",
+      content: row.content as unknown as ShareContent,
+      ownerEmail: row.ownerEmail,
+      ownerName: row.ownerName,
+      accessMode: row.accessMode as ShareAccessMode,
+      allowDownload: row.allowDownload,
+      expiresAt: row.expiresAt?.toISOString(),
+      revokedAt: row.revokedAt?.toISOString(),
+      createdAt: row.createdAt.toISOString()
+    };
+  }
+  const existing = db.documentShares.get(token);
+  if (!existing) return null;
+  if (existing.ownerEmail !== who && !isAdmin) return null;
+  existing.revokedAt = new Date().toISOString();
+  await audit(who, "document.share_revoked", token);
+  return existing;
 }

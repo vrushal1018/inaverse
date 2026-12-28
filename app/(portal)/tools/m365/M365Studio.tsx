@@ -1,15 +1,31 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { COMPANY, ISW_BRAND } from "@/lib/config";
 import { inr } from "@/lib/format";
 import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
+import {
+  buildExcelWorkbookHtml,
+  buildWordDocumentHtml,
+  safeFileSlug,
+  type ExcelSheet,
+  type ShareAccessMode,
+  type ShareFileType,
+  type SheetRow
+} from "@/lib/document-brand";
 
 type Tool = "mail" | "word" | "excel" | "meeting" | "files";
-
 export type DriveFile = { id: string; name: string; webUrl: string; modified: string; kind: string };
-
-type SheetRow = { item: string; unit: string; qty: number; rate: number };
 type MailAttachment = { name: string; contentType: string; contentBase64: string };
+type SharedSummary = {
+  id: string;
+  shareToken: string;
+  title: string;
+  fileType: ShareFileType;
+  accessMode: ShareAccessMode;
+  expiresAt?: string;
+  revokedAt?: string;
+  createdAt: string;
+};
 
 function toBase64Utf8(text: string) {
   const bytes = new TextEncoder().encode("\ufeff" + text);
@@ -48,15 +64,21 @@ export default function M365Studio({
     "1. Executive Summary\nIna TechFM Global Solution Pvt. Ltd. proposes comprehensive technical operations and preventive maintenance.\n\n2. Scope of Services\n- 24x7 engineering & technician shift coverage\n- Planned Preventive Maintenance (PPM) for HVAC, Electrical, Plumbing & Fire\n- Monthly energy, ticket & compliance reporting"
   );
 
-  // Excel sheet state
+  // Multi-sheet Excel workbook state
   const [sheetTitle, setSheetTitle] = useState("ITF Scope & Commercial Sheet");
   const [sheetClient, setSheetClient] = useState("");
   const [gstPct, setGstPct] = useState(18);
-  const [rows, setRows] = useState<SheetRow[]>([
-    { item: "Facility Supervisor", unit: "General shift", qty: 1, rate: 38000 },
-    { item: "HVAC Technician", unit: "3 shifts", qty: 3, rate: 26000 },
-    { item: "Electrician", unit: "3 shifts", qty: 3, rate: 24000 }
+  const [sheets, setSheets] = useState<ExcelSheet[]>([
+    {
+      name: "Manpower",
+      rows: [
+        { item: "Facility Supervisor", unit: "General shift", qty: 1, rate: 38000 },
+        { item: "HVAC Technician", unit: "3 shifts", qty: 3, rate: 26000 },
+        { item: "Electrician", unit: "3 shifts", qty: 3, rate: 24000 }
+      ]
+    }
   ]);
+  const [activeSheetIdx, setActiveSheetIdx] = useState(0);
 
   // Meeting state
   const [mtgTitle, setMtgTitle] = useState("Client Review Meeting");
@@ -65,10 +87,114 @@ export default function M365Studio({
   const [mtgMins, setMtgMins] = useState(30);
   const [mtgAgenda, setMtgAgenda] = useState("1. Project progress\n2. Action items & next steps");
 
-  // OneDrive / SharePoint 365 template launcher state
+  // OneDrive / SharePoint 365 template state
   const [tplBusy, setTplBusy] = useState(false);
   const [tplMsg, setTplMsg] = useState("");
   const [tplUrl, setTplUrl] = useState("");
+
+  // Automatic Branded Sharing state
+  const [shareAccess, setShareAccess] = useState<ShareAccessMode>("authenticated");
+  const [shareDownload, setShareDownload] = useState(true);
+  const [shareExpiry, setShareExpiry] = useState<string>("never");
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareResult, setShareResult] = useState<{ url: string; title: string } | null>(null);
+  const [shareErr, setShareErr] = useState("");
+  const [myShares, setMyShares] = useState<SharedSummary[]>([]);
+
+  useEffect(() => {
+    fetch("/api/shares")
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((d: { items?: SharedSummary[] }) => setMyShares(d.items ?? []))
+      .catch(() => {});
+  }, []);
+
+  const brandLine = brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
+  const ground = brand === "ISW" ? "var(--itf-isw-ground)" : "var(--itf-ground)";
+
+  const currentSheet = sheets[Math.min(activeSheetIdx, sheets.length - 1)] ?? sheets[0];
+  const rows = currentSheet.rows;
+  const subtotal = rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
+  const gstAmt = Math.round((subtotal * gstPct) / 100);
+  const grandTotal = subtotal + gstAmt;
+
+  function updateCurrentRows(updater: (prev: SheetRow[]) => SheetRow[]) {
+    setSheets((prev) =>
+      prev.map((sh, idx) => (idx === activeSheetIdx ? { ...sh, rows: updater(sh.rows) } : sh))
+    );
+  }
+
+  async function createBrandedShare(fileType: ShareFileType) {
+    setShareBusy(true);
+    setShareErr("");
+    setShareResult(null);
+    try {
+      const title = fileType === "word" ? docTitle.trim() : sheetTitle.trim();
+      const content =
+        fileType === "word"
+          ? { client: docClient.trim() || undefined, body: docBody }
+          : { client: sheetClient.trim() || undefined, gstPct, sheets };
+      const expiresInDays = shareExpiry === "7" ? 7 : shareExpiry === "30" ? 30 : null;
+
+      const res = await fetch("/api/shares", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title || (fileType === "word" ? "Untitled Document" : "Untitled Workbook"),
+          fileType,
+          brand,
+          accessMode: shareAccess,
+          allowDownload: shareDownload,
+          expiresInDays,
+          content
+        })
+      });
+      const d = (await res.json()) as {
+        id?: string;
+        shareToken?: string;
+        shareUrl?: string;
+        accessMode?: ShareAccessMode;
+        expiresAt?: string;
+        createdAt?: string;
+        error?: string;
+      };
+      if (!res.ok || !d.shareUrl || !d.shareToken) {
+        setShareErr(d.error || "Could not create share link.");
+        return;
+      }
+      setShareResult({ url: d.shareUrl, title: title || "Shared document" });
+      try {
+        await navigator.clipboard.writeText(d.shareUrl);
+      } catch {
+        /* clipboard blocked */
+      }
+      setMyShares((prev) => [
+        {
+          id: d.id ?? d.shareToken!,
+          shareToken: d.shareToken!,
+          title: title || "Shared document",
+          fileType,
+          accessMode: d.accessMode ?? shareAccess,
+          expiresAt: d.expiresAt,
+          createdAt: d.createdAt ?? new Date().toISOString()
+        },
+        ...prev
+      ]);
+    } catch {
+      setShareErr("Network error while creating share link.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function revokeShare(token: string) {
+    const res = await fetch(`/api/shares/${token}/revoke`, { method: "POST" });
+    if (res.ok) {
+      const d = (await res.json()) as { revokedAt?: string };
+      setMyShares((prev) =>
+        prev.map((x) => (x.shareToken === token ? { ...x, revokedAt: d.revokedAt ?? new Date().toISOString() } : x))
+      );
+    }
+  }
 
   async function openInOffice365(kind: "word" | "excel") {
     setTplBusy(true);
@@ -96,13 +222,6 @@ export default function M365Studio({
     }
   }
 
-  const brandLine = brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
-  const ground = brand === "ISW" ? "var(--itf-isw-ground)" : "var(--itf-ground)";
-
-  const subtotal = rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
-  const gstAmt = Math.round((subtotal * gstPct) / 100);
-  const grandTotal = subtotal + gstAmt;
-
   async function sendMail(e: React.FormEvent) {
     e.preventDefault();
     setMailBusy(true);
@@ -129,95 +248,71 @@ export default function M365Studio({
     }
   }
 
-  function buildWordDocHtml() {
-    const htmlBody = docBody
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\n/g, "<br/>");
-    return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${docTitle}</title></head>
-<body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#0B2A4A;margin:36px;">
-  <div style="border-top:4px solid #2495D3;padding-top:16px;">
-    <div style="font-size:20px;font-weight:700;color:#1A6FA3;">Ina <span style="font-weight:300;">TechFM</span></div>
-    <div style="font-size:11px;color:#4F6275;margin-bottom:20px;">${brandLine}</div>
-    <h1 style="font-size:24px;font-weight:700;color:#0B2A4A;margin:0 0 8px;">${docTitle.replace(/</g, "&lt;")}</h1>
-    ${docClient ? `<p style="font-size:13px;color:#4F6275;margin:0 0 18px;">Prepared for: <b>${docClient.replace(/</g, "&lt;")}</b></p>` : ""}
-    <div style="font-size:13px;line-height:1.7;color:#3E5266;">${htmlBody}</div>
-    <hr style="border:0;border-top:1px solid #DCE4EC;margin:28px 0 12px;" />
-    <div style="font-size:11px;color:#4F6275;">
-      ${COMPANY.legalName} · ${COMPANY.badge} · ${COMPANY.web}<br/>
-      Prepared by ${userName} (${userEmail})
-    </div>
-  </div>
-</body></html>`;
-  }
-
   function downloadWordDoc() {
-    const blob = new Blob(["\ufeff", buildWordDocHtml()], { type: "application/msword" });
+    const html = buildWordDocumentHtml({
+      title: docTitle,
+      brand,
+      client: docClient,
+      body: docBody,
+      authorName: userName,
+      authorEmail: userEmail
+    });
+    const blob = new Blob(["\ufeff", html], { type: "application/msword" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${(docTitle || "document").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.doc`;
+    a.download = `${safeFileSlug(docTitle)}.doc`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
   function attachWordAndEmail() {
-    const name = `${(docTitle || "document").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.doc`;
-    setAttachment({ name, contentType: "application/msword", contentBase64: toBase64Utf8(buildWordDocHtml()) });
+    const html = buildWordDocumentHtml({
+      title: docTitle,
+      brand,
+      client: docClient,
+      body: docBody,
+      authorName: userName,
+      authorEmail: userEmail
+    });
+    const name = `${safeFileSlug(docTitle)}.doc`;
+    setAttachment({ name, contentType: "application/msword", contentBase64: toBase64Utf8(html) });
     setSubject(docTitle || "Document from Ina TechFM");
     setMailBody(`${docClient ? `Dear ${docClient},\n\n` : "Dear Client,\n\n"}Please find attached ${docTitle || "our document"} on Ina TechFM letterhead.\n\nRegards,\n${userName}\n${COMPANY.legalName}`);
     setTool("mail");
   }
 
-  function buildExcelSheetHtml() {
-    const trs = rows
-      .map(
-        (r, i) => `<tr>
-          <td style="border:1px solid #DCE4EC;padding:6px 8px;">${i + 1}</td>
-          <td style="border:1px solid #DCE4EC;padding:6px 8px;">${r.item.replace(/</g, "&lt;")}</td>
-          <td style="border:1px solid #DCE4EC;padding:6px 8px;">${r.unit.replace(/</g, "&lt;")}</td>
-          <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${r.qty}</td>
-          <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${r.rate}</td>
-          <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${(Number(r.qty) || 0) * (Number(r.rate) || 0)}</td>
-        </tr>`
-      )
-      .join("");
-    return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${sheetTitle}</title></head>
-<body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#0B2A4A;">
-  <table>
-    <tr><td colspan="6" style="font-size:18px;font-weight:700;color:#1A6FA3;">Ina TechFM — ${sheetTitle.replace(/</g, "&lt;")}</td></tr>
-    <tr><td colspan="6" style="font-size:11px;color:#4F6275;">${brandLine}${sheetClient ? ` · Client: ${sheetClient.replace(/</g, "&lt;")}` : ""}</td></tr>
-    <tr><td colspan="6"></td></tr>
-    <tr style="background:#0B2A4A;color:#FFFFFF;font-weight:600;">
-      <th style="padding:8px;">#</th><th style="padding:8px;">Item / Role</th><th style="padding:8px;">Unit / Shift</th><th style="padding:8px;">Qty</th><th style="padding:8px;">Rate (INR)</th><th style="padding:8px;">Amount (INR)</th>
-    </tr>
-    ${trs}
-    <tr><td colspan="5" style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;font-weight:600;">Subtotal</td><td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;font-weight:600;">${subtotal}</td></tr>
-    <tr><td colspan="5" style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">GST (${gstPct}%)</td><td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${gstAmt}</td></tr>
-    <tr style="background:#E3F0FA;font-weight:700;"><td colspan="5" style="border:1px solid #DCE4EC;padding:8px;text-align:right;">Total (INR)</td><td style="border:1px solid #DCE4EC;padding:8px;text-align:right;">${grandTotal}</td></tr>
-    <tr><td colspan="6" style="font-size:11px;color:#4F6275;padding-top:10px;">Issued by ${COMPANY.legalName} · ${COMPANY.web}</td></tr>
-  </table>
-</body></html>`;
-  }
-
   function downloadExcelSheet() {
-    const blob = new Blob(["\ufeff", buildExcelSheetHtml()], { type: "application/vnd.ms-excel" });
+    const html = buildExcelWorkbookHtml({
+      title: sheetTitle,
+      brand,
+      client: sheetClient,
+      gstPct,
+      sheets,
+      authorName: userName
+    });
+    const blob = new Blob(["\ufeff", html], { type: "application/vnd.ms-excel" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${(sheetTitle || "sheet").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.xls`;
+    a.download = `${safeFileSlug(sheetTitle, "workbook")}.xls`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
   function attachExcelAndEmail() {
-    const name = `${(sheetTitle || "sheet").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 48)}.xls`;
-    setAttachment({ name, contentType: "application/vnd.ms-excel", contentBase64: toBase64Utf8(buildExcelSheetHtml()) });
+    const html = buildExcelWorkbookHtml({
+      title: sheetTitle,
+      brand,
+      client: sheetClient,
+      gstPct,
+      sheets,
+      authorName: userName
+    });
+    const name = `${safeFileSlug(sheetTitle, "workbook")}.xls`;
+    setAttachment({ name, contentType: "application/vnd.ms-excel", contentBase64: toBase64Utf8(html) });
     setSubject(sheetTitle || "Commercial Sheet — Ina TechFM");
-    setMailBody(`${sheetClient ? `Dear ${sheetClient},\n\n` : "Dear Client,\n\n"}Please find attached the Excel sheet (${name}) totaling ₹${inr(grandTotal)} (incl. ${gstPct}% GST).\n\nRegards,\n${userName}\n${COMPANY.legalName}`);
+    setMailBody(`${sheetClient ? `Dear ${sheetClient},\n\n` : "Dear Client,\n\n"}Please find attached the Excel workbook (${name}).\n\nRegards,\n${userName}\n${COMPANY.legalName}`);
     setTool("mail");
   }
 
@@ -243,10 +338,67 @@ export default function M365Studio({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${mtgTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.ics`;
+    a.download = `${safeFileSlug(mtgTitle, "meeting")}.ics`;
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  const shareBar = (fileType: ShareFileType) => (
+    <div style={{ marginTop: 6, padding: 14, background: "var(--itf-ground)", border: "1px solid var(--itf-line)", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", fontSize: 13 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span className="itf-muted">Access</span>
+            <select
+              className="itf-input"
+              style={{ minHeight: 36, width: "auto" }}
+              value={shareAccess}
+              onChange={(e) => setShareAccess(e.target.value as ShareAccessMode)}
+            >
+              <option value="authenticated">Staff only (signed-in)</option>
+              <option value="link">Anyone with link</option>
+              <option value="private">Private (only me)</option>
+            </select>
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span className="itf-muted">Expires</span>
+            <select
+              className="itf-input"
+              style={{ minHeight: 36, width: "auto" }}
+              value={shareExpiry}
+              onChange={(e) => setShareExpiry(e.target.value)}
+            >
+              <option value="never">Never</option>
+              <option value="7">7 days</option>
+              <option value="30">30 days</option>
+            </select>
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <input type="checkbox" checked={shareDownload} onChange={(e) => setShareDownload(e.target.checked)} />
+            <span>Allow download</span>
+          </label>
+        </div>
+        <button
+          type="button"
+          className="itf-btn"
+          style={{ minHeight: 38, background: "var(--itf-blue-text)", borderColor: "var(--itf-blue-text)" }}
+          disabled={shareBusy}
+          onClick={() => createBrandedShare(fileType)}
+        >
+          {shareBusy ? "Creating link…" : "Share & Copy branded link"}
+        </button>
+      </div>
+      {shareErr && <p role="alert" style={{ margin: 0, color: "var(--itf-alert)", fontSize: 13 }}>{shareErr}</p>}
+      {shareResult && (
+        <div role="status" style={{ fontSize: 13, color: "var(--itf-navy)", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <span>Branded share link copied:</span>
+          <a href={shareResult.url} target="_blank" rel="noopener" style={{ fontWeight: 600 }}>
+            {shareResult.url}
+          </a>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -380,14 +532,15 @@ export default function M365Studio({
                 <WordIcon size={16} />{tplBusy ? "Creating…" : `New Word 365 (${brand} Theme)`}
               </button>
               <button type="button" className="itf-btn itf-btn--ghost" onClick={attachWordAndEmail}>Attach Word (.doc) &amp; Email →</button>
-              <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadWordDoc}>Download Word (.doc)</button>
-              <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / Save PDF</button>
+              <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadWordDoc}>Download (.doc)</button>
+              <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / PDF</button>
             </div>
             {tplMsg && (
               <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--itf-blue-text)" }}>
                 {tplMsg}{tplUrl ? <> — <a href={tplUrl} target="_blank" rel="noopener">Open in Word 365 →</a></> : null}
               </p>
             )}
+            {shareBar("word")}
           </div>
 
           <aside className="itf-card itf-cols__side" style={{ background: ground }}>
@@ -395,7 +548,7 @@ export default function M365Studio({
             <div style={{ background: "#fff", borderTop: "4px solid var(--itf-blue)", padding: 20, fontSize: 13 }}>
               <div style={{ fontWeight: 700, color: "var(--itf-blue-text)", fontSize: 17 }}>Ina <span style={{ fontWeight: 300 }}>TechFM</span></div>
               <div className="itf-muted" style={{ fontSize: 11, marginBottom: 14 }}>{brandLine}</div>
-              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>{docTitle}</div>
+              <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>{docTitle || "Document title"}</div>
               {docClient && <div className="itf-muted" style={{ marginBottom: 10 }}>Prepared for: <b>{docClient}</b></div>}
               <div style={{ whiteSpace: "pre-line", color: "var(--itf-body)" }}>{docBody}</div>
               <hr style={{ border: 0, borderTop: "1px solid var(--itf-line-2)", margin: "16px 0 8px" }} />
@@ -410,7 +563,7 @@ export default function M365Studio({
           <div className="itf-card-head">
             <div>
               <p className="itf-eyebrow">{brandLine}</p>
-              <h2 className="itf-card-title">Branded <b>Excel sheet</b></h2>
+              <h2 className="itf-card-title">Branded <b>Excel workbook</b></h2>
             </div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button
@@ -420,11 +573,20 @@ export default function M365Studio({
                 onClick={() => {
                   setBrand("ISW");
                   setSheetTitle("ISW Interior Works BOQ");
-                  setRows([
-                    { item: "Modular Kitchen & Loft", unit: "Lump sum", qty: 1, rate: 420000 },
-                    { item: "Master Bedroom Wardrobe", unit: "Sq.ft", qty: 95, rate: 1850 },
-                    { item: "False Ceiling & Electrical", unit: "Sq.ft", qty: 850, rate: 140 }
+                  setSheets([
+                    {
+                      name: "Kitchen & Wardrobes",
+                      rows: [
+                        { item: "Modular Kitchen & Loft", unit: "Lump sum", qty: 1, rate: 420000 },
+                        { item: "Master Bedroom Wardrobe", unit: "Sq.ft", qty: 95, rate: 1850 }
+                      ]
+                    },
+                    {
+                      name: "Ceiling & Electrical",
+                      rows: [{ item: "False Ceiling & Electrical", unit: "Sq.ft", qty: 850, rate: 140 }]
+                    }
                   ]);
+                  setActiveSheetIdx(0);
                 }}
               >
                 ISW BOQ preset
@@ -436,16 +598,28 @@ export default function M365Studio({
                 onClick={() => {
                   setSheetTitle("");
                   setSheetClient("");
-                  setRows([{ item: "", unit: "", qty: 1, rate: 0 }]);
+                  setSheets([{ name: "Sheet 1", rows: [{ item: "", unit: "", qty: 1, rate: 0 }] }]);
+                  setActiveSheetIdx(0);
                 }}
               >
-                Blank sheet
+                Blank workbook
               </button>
               <button
                 type="button"
                 className="itf-btn itf-btn--ghost"
                 style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}
-                onClick={() => setRows((xs) => [...xs, { item: "New line item", unit: "Unit", qty: 1, rate: 0 }])}
+                onClick={() => {
+                  setSheets((prev) => [...prev, { name: `Sheet ${prev.length + 1}`, rows: [{ item: "", unit: "Unit", qty: 1, rate: 0 }] }]);
+                  setActiveSheetIdx(sheets.length);
+                }}
+              >
+                + Add sheet
+              </button>
+              <button
+                type="button"
+                className="itf-btn itf-btn--ghost"
+                style={{ minHeight: 34, padding: "0 12px", fontSize: 12 }}
+                onClick={() => updateCurrentRows((xs) => [...xs, { item: "New line item", unit: "Unit", qty: 1, rate: 0 }])}
               >
                 + Add row
               </button>
@@ -453,9 +627,33 @@ export default function M365Studio({
           </div>
 
           <div className="itf-grid-auto">
-            <label className="itf-field">Sheet title<input className="itf-input" value={sheetTitle} onChange={(e) => setSheetTitle(e.target.value)} /></label>
+            <label className="itf-field">Workbook title<input className="itf-input" value={sheetTitle} onChange={(e) => setSheetTitle(e.target.value)} /></label>
             <label className="itf-field">Client (optional)<input className="itf-input" value={sheetClient} onChange={(e) => setSheetClient(e.target.value)} placeholder="Client name" /></label>
             <label className="itf-field">GST %<input className="itf-input" type="number" min={0} max={28} value={gstPct} onChange={(e) => setGstPct(Number(e.target.value))} /></label>
+          </div>
+
+          {/* Worksheet tabs */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }} role="tablist" aria-label="Worksheets">
+            {sheets.map((sh, idx) => (
+              <button
+                key={idx}
+                type="button"
+                role="tab"
+                aria-selected={idx === activeSheetIdx}
+                onClick={() => setActiveSheetIdx(idx)}
+                style={{
+                  minHeight: 34,
+                  padding: "0 14px",
+                  border: idx === activeSheetIdx ? "1.5px solid var(--itf-navy)" : "1px solid var(--itf-line)",
+                  background: idx === activeSheetIdx ? "var(--itf-navy)" : "#fff",
+                  color: idx === activeSheetIdx ? "#fff" : "var(--itf-navy)",
+                  font: "600 12px Poppins, Arial, sans-serif",
+                  cursor: "pointer"
+                }}
+              >
+                {sh.name}
+              </button>
+            ))}
           </div>
 
           <div className="itf-scroll-x">
@@ -473,19 +671,19 @@ export default function M365Studio({
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i}>
-                    <td><input className="itf-input" style={{ minHeight: 36 }} value={r.item} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, item: e.target.value } : x)))} /></td>
-                    <td><input className="itf-input" style={{ minHeight: 36 }} value={r.unit} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} /></td>
-                    <td><input className="itf-input itf-num" style={{ minHeight: 36, width: 80 }} type="number" min={0} value={r.qty} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} /></td>
-                    <td><input className="itf-input itf-num" style={{ minHeight: 36, width: 110 }} type="number" min={0} value={r.rate} onChange={(e) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, rate: Number(e.target.value) } : x)))} /></td>
+                    <td><input className="itf-input" style={{ minHeight: 36 }} value={r.item} onChange={(e) => updateCurrentRows((xs) => xs.map((x, j) => (j === i ? { ...x, item: e.target.value } : x)))} /></td>
+                    <td><input className="itf-input" style={{ minHeight: 36 }} value={r.unit} onChange={(e) => updateCurrentRows((xs) => xs.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} /></td>
+                    <td><input className="itf-input itf-num" style={{ minHeight: 36, width: 80 }} type="number" min={0} value={r.qty} onChange={(e) => updateCurrentRows((xs) => xs.map((x, j) => (j === i ? { ...x, qty: Number(e.target.value) } : x)))} /></td>
+                    <td><input className="itf-input itf-num" style={{ minHeight: 36, width: 110 }} type="number" min={0} value={r.rate} onChange={(e) => updateCurrentRows((xs) => xs.map((x, j) => (j === i ? { ...x, rate: Number(e.target.value) } : x)))} /></td>
                     <td className="itf-num" style={{ fontWeight: 600 }}>{inr((Number(r.qty) || 0) * (Number(r.rate) || 0))}</td>
                     <td className="itf-num">
                       {rows.length > 1 && (
-                        <button type="button" className="itf-btn itf-btn--ghost" style={{ minHeight: 32, padding: "0 8px" }} onClick={() => setRows((xs) => xs.filter((_, j) => j !== i))}>×</button>
+                        <button type="button" className="itf-btn itf-btn--ghost" style={{ minHeight: 32, padding: "0 8px" }} onClick={() => updateCurrentRows((xs) => xs.filter((_, j) => j !== i))}>×</button>
                       )}
                     </td>
                   </tr>
                 ))}
-                <tr><td colSpan={4} style={{ textAlign: "right", fontWeight: 600 }}>Subtotal</td><td className="itf-num" style={{ fontWeight: 600 }}>₹{inr(subtotal)}</td><td /></tr>
+                <tr><td colSpan={4} style={{ textAlign: "right", fontWeight: 600 }}>Subtotal ({currentSheet.name})</td><td className="itf-num" style={{ fontWeight: 600 }}>₹{inr(subtotal)}</td><td /></tr>
                 <tr><td colSpan={4} style={{ textAlign: "right" }}>GST ({gstPct}%)</td><td className="itf-num">₹{inr(gstAmt)}</td><td /></tr>
                 <tr style={{ background: "var(--itf-tint)" }}><td colSpan={4} style={{ textAlign: "right", fontWeight: 700 }}>Grand Total</td><td className="itf-num" style={{ fontWeight: 700, fontSize: 16 }}>₹{inr(grandTotal)}</td><td /></tr>
               </tbody>
@@ -497,14 +695,15 @@ export default function M365Studio({
               <ExcelIcon size={16} />{tplBusy ? "Creating…" : `New Excel 365 (${brand} Theme)`}
             </button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={attachExcelAndEmail}>Attach Excel (.xls) &amp; Email →</button>
-            <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadExcelSheet}>Download Excel (.xls)</button>
-            <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / Save PDF</button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadExcelSheet}>Download (.xls)</button>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / PDF</button>
           </div>
           {tplMsg && (
             <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--itf-blue-text)" }}>
               {tplMsg}{tplUrl ? <> — <a href={tplUrl} target="_blank" rel="noopener">Open in Excel 365 →</a></> : null}
             </p>
           )}
+          {shareBar("excel")}
         </div>
       )}
 
@@ -528,7 +727,7 @@ export default function M365Studio({
         <section className="itf-card" style={{ borderTop: "3px solid var(--itf-blue)" }}>
           <h2 className="itf-card-title">Recent <b>M365 &amp; portal files</b></h2>
           {files.length === 0 ? (
-            <p className="itf-muted" style={{ margin: 0 }}>No recent OneDrive/SharePoint files loaded yet (enable `ENABLE_M365_WRITE=true` with `Files.Read` consent to list OneDrive files here).</p>
+            <p className="itf-muted" style={{ margin: 0 }}>No recent OneDrive/SharePoint files loaded yet (enable `ENABLE_M365_WRITE=true` with `Files.ReadWrite` consent to list OneDrive files here).</p>
           ) : (
             files.map((f) => (
               <div key={f.id} className="itf-row" style={{ alignItems: "center" }}>
@@ -541,6 +740,36 @@ export default function M365Studio({
               </div>
             ))
           )}
+        </section>
+      )}
+
+      {/* My shared branded documents */}
+      {myShares.length > 0 && (
+        <section className="itf-card" aria-label="My shared branded documents">
+          <h2 className="itf-card-title">My <b>shared links</b> ({myShares.length})</h2>
+          {myShares.map((sh) => (
+            <div key={sh.shareToken} className="itf-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+              <span className="itf-pill itf-pill--new" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                {sh.fileType === "excel" ? <ExcelIcon size={12} /> : <WordIcon size={12} />}
+                {sh.fileType.toUpperCase()}
+              </span>
+              <div style={{ flex: "1 1 240px" }}>
+                <b style={{ fontWeight: 600 }}>{sh.title}</b>
+                <div className="itf-muted">
+                  {sh.accessMode === "link" ? "Anyone with link" : sh.accessMode === "private" ? "Private" : "Staff only"}
+                  {sh.revokedAt ? " · Revoked" : sh.expiresAt ? ` · Expires ${new Date(sh.expiresAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}` : ""}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <a href={`/share/${sh.shareToken}`} target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 34, padding: "0 12px" }}>Open</a>
+                {!sh.revokedAt && (
+                  <button type="button" className="itf-btn itf-btn--ghost" style={{ minHeight: 34, padding: "0 12px" }} onClick={() => revokeShare(sh.shareToken)}>
+                    Revoke
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
         </section>
       )}
     </div>

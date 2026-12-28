@@ -4,7 +4,17 @@ import { fyLabel, formatNumber, gst, needsIrn, GSTIN_RE } from "../lib/invoice";
 import { rupeesInWords } from "../lib/format";
 import { rolesFromClaims, can } from "../lib/roles";
 import { isProposalExpired } from "../lib/proposals";
-import { accept, createInvoiceDraft, generateDailyReport, istDay, togglePunch, todayKey } from "../lib/store";
+import {
+  accept,
+  createDocumentShare,
+  createInvoiceDraft,
+  generateDailyReport,
+  getDocumentShare,
+  istDay,
+  revokeDocumentShare,
+  togglePunch,
+  todayKey
+} from "../lib/store";
 
 test("Indian financial year label and invoice numbering", () => {
   assert.equal(fyLabel(new Date("2026-12-11T10:00:00+05:30")), "26-27");
@@ -113,4 +123,31 @@ test("Daily 6:10 PM report tracks still-in, checked-out, and portal actions", as
   assert.equal(r1?.status, "still_in");
   assert.equal(r2?.status, "checked_out");
   assert.ok((r2?.actionCount ?? 0) >= 2);
+});
+
+test("DocumentShare creates unguessable tokens, enforces ownership, and revokes", async () => {
+  const share = await createDocumentShare({
+    title: "Site Inspection Report",
+    fileType: "word",
+    brand: "ITF",
+    content: { client: "Acme", body: "Inspection notes" },
+    ownerEmail: "owner@inatechfm.com",
+    ownerName: "Owner",
+    accessMode: "authenticated",
+    allowDownload: true,
+    expiresInDays: 7
+  });
+  assert.ok(share.shareToken.length >= 16);
+  assert.ok(share.expiresAt);
+
+  const fetched = await getDocumentShare(share.shareToken);
+  assert.equal(fetched?.title, "Site Inspection Report");
+  assert.equal(fetched?.accessMode, "authenticated");
+  assert.equal(await getDocumentShare("bad"), null);
+
+  // Another non-admin user cannot revoke
+  assert.equal(await revokeDocumentShare(share.shareToken, "other@inatechfm.com", false), null);
+  // Owner can revoke
+  const revoked = await revokeDocumentShare(share.shareToken, "owner@inatechfm.com", false);
+  assert.ok(revoked?.revokedAt);
 });
