@@ -7,15 +7,16 @@ export function IMark({ size = 16, color = "var(--itf-blue)", label }: { size?: 
   );
 }
 
-/** "Ina TechFM" set in Poppins next to the i mark. TODO: swap for the official ITF logo SVG from the brand folder. */
+/** Official Ina TechFM logo. */
 export function Wordmark({ size = 19 }: { size?: number }) {
+  const height = Math.round(size * 2.1);
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-      <IMark size={size * 0.84} />
-      <span style={{ fontSize: size, fontWeight: 700, color: "var(--itf-blue-text)", letterSpacing: "-0.02em" }}>
-        Ina <span style={{ fontWeight: 300 }}>TechFM</span>
-      </span>
-    </span>
+    <img
+      src="/ina-techfm-logo.png"
+      alt="Ina TechFM"
+      height={height}
+      style={{ height, width: "auto", display: "block", objectFit: "contain" }}
+    />
   );
 }
 
