@@ -15,6 +15,7 @@ export const GRAPH_SCOPES = [
   "User.Read.All",
   "Mail.ReadBasic",
   ...(process.env.ENABLE_M365_WRITE === "true" ? ["Mail.Send", "Calendars.ReadWrite", "Files.ReadWrite"] : []),
+  ...(process.env.ENABLE_M365_CHAT === "true" ? ["Chat.ReadWrite"] : []),
   "Calendars.Read",
   "Team.ReadBasic.All",
   "Channel.ReadBasic.All",

@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { COMPANY } from "@/lib/config";
+import TeamsChatWidget from "@/components/TeamsChatWidget";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   if (!(await getSession())) redirect("/login");
   return (
     <>
       {children}
+      <TeamsChatWidget />
       <footer className="itf-footer">
         <div className="itf-wrap">
           <span><b>{COMPANY.shortName}</b> · {COMPANY.tagline}</span>
