@@ -207,3 +207,4 @@ export function getNextHoliday(regionName = "Maharashtra", now = new Date()) {
     iso: next.date
   };
 }
+

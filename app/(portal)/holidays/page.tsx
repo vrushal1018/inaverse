@@ -96,3 +96,4 @@ export default async function HolidaysPage({ searchParams }: { searchParams: { r
     </>
   );
 }
+
