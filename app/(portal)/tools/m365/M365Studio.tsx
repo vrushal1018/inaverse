@@ -187,6 +187,85 @@ export default function M365Studio({
     }
   }
 
+  async function importFileToInaFormat(file: File) {
+    setShareBusy(true);
+    setShareErr("");
+    setShareResult(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("brand", brand);
+      fd.append("accessMode", shareAccess);
+      fd.append("allowDownload", String(shareDownload));
+      if (shareExpiry === "7" || shareExpiry === "30") fd.append("expiresInDays", shareExpiry);
+      const res = await fetch("/api/m365/import-share", { method: "POST", body: fd });
+      const d = (await res.json()) as { ok?: boolean; shareToken?: string; shareUrl?: string; title?: string; fileType?: ShareFileType; error?: string };
+      if (!res.ok || !d.shareUrl || !d.shareToken) {
+        setShareErr(d.error || "Could not import file.");
+        return;
+      }
+      setShareResult({ url: d.shareUrl, title: d.title || file.name });
+      try { await navigator.clipboard.writeText(d.shareUrl); } catch { /* ignore */ }
+      setMyShares((prev) => [
+        {
+          id: d.shareToken!,
+          shareToken: d.shareToken!,
+          title: d.title || file.name,
+          fileType: d.fileType ?? "word",
+          accessMode: shareAccess,
+          createdAt: new Date().toISOString()
+        },
+        ...prev
+      ]);
+    } catch {
+      setShareErr("Network error while importing file.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function importOneDriveToInaFormat(item: DriveFile) {
+    setShareBusy(true);
+    setShareErr("");
+    setShareResult(null);
+    try {
+      const res = await fetch("/api/m365/import-share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemId: item.id,
+          fileName: item.name,
+          brand,
+          accessMode: shareAccess,
+          allowDownload: shareDownload,
+          expiresInDays: shareExpiry === "7" ? 7 : shareExpiry === "30" ? 30 : null
+        })
+      });
+      const d = (await res.json()) as { ok?: boolean; shareToken?: string; shareUrl?: string; title?: string; fileType?: ShareFileType; error?: string };
+      if (!res.ok || !d.shareUrl || !d.shareToken) {
+        setShareErr(d.error || "Could not import from OneDrive.");
+        return;
+      }
+      setShareResult({ url: d.shareUrl, title: d.title || item.name });
+      try { await navigator.clipboard.writeText(d.shareUrl); } catch { /* ignore */ }
+      setMyShares((prev) => [
+        {
+          id: d.shareToken!,
+          shareToken: d.shareToken!,
+          title: d.title || item.name,
+          fileType: d.fileType ?? "word",
+          accessMode: shareAccess,
+          createdAt: new Date().toISOString()
+        },
+        ...prev
+      ]);
+    } catch {
+      setShareErr("Network error while importing from OneDrive.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
   async function revokeShare(token: string) {
     const res = await fetch(`/api/shares/${token}/revoke`, { method: "POST" });
     if (res.ok) {
@@ -526,11 +605,29 @@ export default function M365Studio({
             <label className="itf-field">Document title<input className="itf-input" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} /></label>
             <label className="itf-field">Prepared for (client)<input className="itf-input" value={docClient} onChange={(e) => setDocClient(e.target.value)} placeholder="Client name / company" /></label>
           </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <a href="https://word.cloud.microsoft/" target="_blank" rel="noopener" className="itf-btn" style={{ gap: 8 }}>
+              <WordIcon size={16} />Open Microsoft Word Web →
+            </a>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={() => openInOffice365("word")} disabled={tplBusy}>
+              {tplBusy ? "Creating…" : `Clone ${brand} template to Word 365`}
+            </button>
+            <label className="itf-btn itf-btn--ghost" style={{ cursor: "pointer" }}>
+              Import saved .docx → Ina Format
+              <input
+                type="file"
+                accept=".docx"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) importFileToInaFormat(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
           <WordRichEditor title={docTitle} client={docClient} brandLine={brandLine} value={docBody} onChange={setDocBody} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="itf-btn" onClick={() => openInOffice365("word")} disabled={tplBusy} style={{ gap: 8 }}>
-              <WordIcon size={16} />{tplBusy ? "Creating…" : `New Word 365 (${brand} Theme)`}
-            </button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={attachWordAndEmail}>Attach Word (.doc) &amp; Email →</button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadWordDoc}>Download (.doc)</button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / PDF</button>
@@ -676,10 +773,28 @@ export default function M365Studio({
             </table>
           </div>
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="itf-btn" onClick={() => openInOffice365("excel")} disabled={tplBusy} style={{ gap: 8 }}>
-              <ExcelIcon size={16} />{tplBusy ? "Creating…" : `New Excel 365 (${brand} Theme)`}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <a href="https://excel.cloud.microsoft/" target="_blank" rel="noopener" className="itf-btn" style={{ gap: 8 }}>
+              <ExcelIcon size={16} />Open Microsoft Excel Web →
+            </a>
+            <button type="button" className="itf-btn itf-btn--ghost" onClick={() => openInOffice365("excel")} disabled={tplBusy}>
+              {tplBusy ? "Creating…" : `Clone ${brand} template to Excel 365`}
             </button>
+            <label className="itf-btn itf-btn--ghost" style={{ cursor: "pointer" }}>
+              Import saved .xlsx → Ina Format
+              <input
+                type="file"
+                accept=".xlsx"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) importFileToInaFormat(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={attachExcelAndEmail}>Attach Excel (.xls) &amp; Email →</button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={downloadExcelSheet}>Download (.xls)</button>
             <button type="button" className="itf-btn itf-btn--ghost" onClick={() => window.print()}>Print / PDF</button>
@@ -715,16 +830,32 @@ export default function M365Studio({
           {files.length === 0 ? (
             <p className="itf-muted" style={{ margin: 0 }}>No recent OneDrive/SharePoint files loaded yet (enable `ENABLE_M365_WRITE=true` with `Files.ReadWrite` consent to list OneDrive files here).</p>
           ) : (
-            files.map((f) => (
-              <div key={f.id} className="itf-row" style={{ alignItems: "center" }}>
-                <span className="itf-pill itf-pill--info">{f.kind}</span>
-                <div style={{ flex: 1 }}>
-                  <b style={{ fontWeight: 600 }}>{f.name}</b>
-                  <div className="itf-muted">{f.modified}</div>
+            files.map((f) => {
+              const canImport = /\.(docx|xlsx)$/i.test(f.name);
+              return (
+                <div key={f.id} className="itf-row" style={{ alignItems: "center", flexWrap: "wrap" }}>
+                  <span className="itf-pill itf-pill--info">{f.kind}</span>
+                  <div style={{ flex: "1 1 220px" }}>
+                    <b style={{ fontWeight: 600 }}>{f.name}</b>
+                    <div className="itf-muted">{f.modified}</div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {canImport && (
+                      <button
+                        type="button"
+                        className="itf-btn"
+                        style={{ minHeight: 36 }}
+                        disabled={shareBusy}
+                        onClick={() => importOneDriveToInaFormat(f)}
+                      >
+                        Share in Ina Format
+                      </button>
+                    )}
+                    {f.webUrl && <a href={f.webUrl} target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 36 }}>Open</a>}
+                  </div>
                 </div>
-                {f.webUrl && <a href={f.webUrl} target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 36 }}>Open</a>}
-              </div>
-            ))
+              );
+            })
           )}
         </section>
       )}

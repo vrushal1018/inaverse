@@ -65,6 +65,7 @@ export async function GET(_req: Request, { params }: { params: { token: string }
     client: c.client,
     gstPct: c.gstPct ?? 18,
     sheets: c.sheets ?? [],
+    rawSheets: c.rawSheets,
     authorName: share.ownerName
   });
   return new NextResponse("\ufeff" + html, {

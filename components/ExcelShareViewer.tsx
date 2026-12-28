@@ -4,9 +4,80 @@ import type { ExcelShareContent } from "@/lib/document-brand";
 import { inr } from "@/lib/format";
 
 export default function ExcelShareViewer({ content }: { content: ExcelShareContent }) {
-  const sheets = content.sheets && content.sheets.length > 0 ? content.sheets : [{ name: "Sheet 1", rows: [] }];
+  const hasRaw = Array.isArray(content.rawSheets) && content.rawSheets.length > 0;
+  const tabNames = hasRaw
+    ? content.rawSheets!.map((s) => s.name)
+    : (content.sheets && content.sheets.length > 0 ? content.sheets : [{ name: "Sheet 1", rows: [] }]).map((s) => s.name);
+
   const [activeIdx, setActiveIdx] = useState(0);
-  const sheet = sheets[Math.min(activeIdx, sheets.length - 1)];
+  const safeIdx = Math.min(activeIdx, Math.max(tabNames.length - 1, 0));
+
+  const tabs = tabNames.length > 1 && (
+    <div role="tablist" aria-label="Worksheets" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+      {tabNames.map((name, idx) => (
+        <button
+          key={`${name}-${idx}`}
+          type="button"
+          role="tab"
+          aria-selected={idx === safeIdx}
+          onClick={() => setActiveIdx(idx)}
+          style={{
+            minHeight: 38,
+            padding: "0 16px",
+            border: idx === safeIdx ? "1.5px solid var(--itf-navy)" : "1px solid var(--itf-line)",
+            background: idx === safeIdx ? "var(--itf-navy)" : "#fff",
+            color: idx === safeIdx ? "#fff" : "var(--itf-navy)",
+            font: "600 13px Poppins, Arial, sans-serif",
+            cursor: "pointer"
+          }}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (hasRaw) {
+    const rawSheet = content.rawSheets![safeIdx];
+    const header = rawSheet.rows[0] ?? [];
+    const bodyRows = rawSheet.rows.slice(1);
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {tabs}
+        <div className="itf-scroll-x" style={{ background: "#fff", border: "1px solid var(--itf-line)", maxHeight: 580, overflowY: "auto" }}>
+          <table className="itf-prop__table" style={{ minWidth: 520 }}>
+            <thead>
+              <tr>
+                {header.map((cell, ci) => (
+                  <th key={ci} style={{ textAlign: "left", whiteSpace: "nowrap" }}>{cell || `Col ${ci + 1}`}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {bodyRows.length === 0 ? (
+                <tr>
+                  <td colSpan={Math.max(header.length, 1)} style={{ textAlign: "center", color: "var(--itf-muted)", padding: 24 }}>
+                    No data rows in this worksheet.
+                  </td>
+                </tr>
+              ) : (
+                bodyRows.map((row, ri) => (
+                  <tr key={ri}>
+                    {header.map((_, ci) => (
+                      <td key={ci} style={{ whiteSpace: "nowrap" }}>{row[ci] ?? ""}</td>
+                    ))}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  const sheets = content.sheets && content.sheets.length > 0 ? content.sheets : [{ name: "Sheet 1", rows: [] }];
+  const sheet = sheets[safeIdx];
   const gstPct = Number(content.gstPct ?? 18);
 
   const subtotal = sheet.rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
@@ -15,31 +86,7 @@ export default function ExcelShareViewer({ content }: { content: ExcelShareConte
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {sheets.length > 1 && (
-        <div role="tablist" aria-label="Worksheets" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {sheets.map((s, idx) => (
-            <button
-              key={`${s.name}-${idx}`}
-              type="button"
-              role="tab"
-              aria-selected={idx === activeIdx}
-              onClick={() => setActiveIdx(idx)}
-              style={{
-                minHeight: 38,
-                padding: "0 16px",
-                border: idx === activeIdx ? "1.5px solid var(--itf-navy)" : "1px solid var(--itf-line)",
-                background: idx === activeIdx ? "var(--itf-navy)" : "#fff",
-                color: idx === activeIdx ? "#fff" : "var(--itf-navy)",
-                font: "600 13px Poppins, Arial, sans-serif",
-                cursor: "pointer"
-              }}
-            >
-              {s.name}
-            </button>
-          ))}
-        </div>
-      )}
-
+      {tabs}
       <div className="itf-scroll-x" style={{ background: "#fff", border: "1px solid var(--itf-line)", maxHeight: 560, overflowY: "auto" }}>
         <table className="itf-prop__table" style={{ minWidth: 620 }}>
           <thead>
@@ -91,4 +138,3 @@ export default function ExcelShareViewer({ content }: { content: ExcelShareConte
     </div>
   );
 }
-

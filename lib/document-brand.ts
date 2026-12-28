@@ -25,6 +25,7 @@ export type ExcelShareContent = {
   client?: string;
   gstPct: number;
   sheets: ExcelSheet[];
+  rawSheets?: { name: string; rows: string[][] }[];
 };
 
 export type ShareContent = WordShareContent | ExcelShareContent;
@@ -84,11 +85,32 @@ export function buildExcelWorkbookHtml(opts: {
   client?: string;
   gstPct: number;
   sheets: ExcelSheet[];
+  rawSheets?: { name: string; rows: string[][] }[];
   authorName: string;
 }) {
   const brandLine = opts.brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
-  const sections = opts.sheets
-    .map((sheet) => {
+  const sections =
+    opts.rawSheets && opts.rawSheets.length > 0
+      ? opts.rawSheets
+          .map((sheet) => {
+            const header = sheet.rows[0] ?? [];
+            const body = sheet.rows.slice(1);
+            const ths = header.map((c) => `<th style="padding:8px;text-align:left;">${escHtml(c)}</th>`).join("");
+            const trs = body
+              .map(
+                (r) =>
+                  `<tr>${header.map((_, ci) => `<td style="border:1px solid #DCE4EC;padding:6px 8px;">${escHtml(r[ci] ?? "")}</td>`).join("")}</tr>`
+              )
+              .join("");
+            return `<table style="margin-bottom:24px;border-collapse:collapse;">
+              <tr><td colspan="${Math.max(header.length, 1)}" style="font-size:15px;font-weight:700;color:#1A6FA3;padding:6px 0;">Sheet: ${escHtml(sheet.name)}</td></tr>
+              <tr style="background:#0B2A4A;color:#FFFFFF;font-weight:600;">${ths}</tr>
+              ${trs}
+            </table>`;
+          })
+          .join("")
+      : opts.sheets
+          .map((sheet) => {
       const subtotal = sheet.rows.reduce((s, r) => s + (Number(r.qty) || 0) * (Number(r.rate) || 0), 0);
       const gstAmt = Math.round((subtotal * opts.gstPct) / 100);
       const grandTotal = subtotal + gstAmt;
