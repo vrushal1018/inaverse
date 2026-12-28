@@ -25,7 +25,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: { q?:
             </h1>
             <p className="itf-muted" style={{ margin: 0 }}>
               {directory.items.length} colleague{directory.items.length === 1 ? "" : "s"} found
-              {directory.source === "graph" ? " in Ina TechFM M365" : " (portal members)"}.
+              {directory.source === "graph" ? " in Ina TechFM M365" : ` (portal members · ${directory.fallbackReason ?? "fallback"})`}.
             </p>
           </div>
           <form method="GET" style={{ display: "flex", gap: 8 }}>

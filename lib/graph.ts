@@ -176,7 +176,7 @@ export async function getMe(fallbackName: string) {
  * Search employees from Microsoft Entra ID (/users, requires User.ReadBasic.All).
  * Falls back to Supabase Employee table + sample directory when unconsented or in MOCK_MODE.
  */
-export async function searchPeople(query = ""): Promise<{ source: Source; items: DirectoryPerson[] }> {
+export async function searchPeople(query = ""): Promise<{ source: Source; items: DirectoryPerson[]; fallbackReason?: string }> {
   const needle = query.trim().toLowerCase();
   type U = {
     id: string;
@@ -187,11 +187,11 @@ export async function searchPeople(query = ""): Promise<{ source: Source; items:
     department: string | null;
     officeLocation: string | null;
   };
-  const r = await graph<{ value: U[] }>(
-    "/users?$top=99&$select=id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation"
+  const r = await graphWithStatus<{ value: U[] }>(
+    "/users?$top=999&$select=id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation"
   );
-  if (r?.value) {
-    const mapped: DirectoryPerson[] = r.value
+  if (r.data?.value) {
+    const mapped: DirectoryPerson[] = r.data.value
       .filter((u) => u.displayName && (u.mail || u.userPrincipalName))
       .map((u) => {
         const email = (u.mail || u.userPrincipalName).toLowerCase();
@@ -210,9 +210,10 @@ export async function searchPeople(query = ""): Promise<{ source: Source; items:
     return { source: "graph", items: mapped };
   }
 
+  const fallbackReason = MOCK ? "MOCK_MODE enabled" : `M365 /users HTTP ${r.status}`;
   const prisma = getPrisma();
   if (prisma) {
-    const rows = await prisma.employee.findMany({ orderBy: { name: "asc" }, take: 100 });
+    const rows = await prisma.employee.findMany({ orderBy: { name: "asc" }, take: 200 });
     const mapped: DirectoryPerson[] = rows
       .map((e) => ({
         id: e.id,
@@ -224,7 +225,7 @@ export async function searchPeople(query = ""): Promise<{ source: Source; items:
         office: e.city || ""
       }))
       .filter((p) => !needle || `${p.name} ${p.email} ${p.department} ${p.office}`.toLowerCase().includes(needle));
-    return { source: "sample", items: mapped };
+    return { source: "sample", items: mapped, fallbackReason };
   }
 
   const fallback: DirectoryPerson[] = sample.people
@@ -239,7 +240,7 @@ export async function searchPeople(query = ""): Promise<{ source: Source; items:
       office: ""
     }))
     .filter((p) => !needle || `${p.name} ${p.email} ${p.jobTitle}`.toLowerCase().includes(needle));
-  return { source: "sample", items: fallback };
+  return { source: "sample", items: fallback, fallbackReason };
 }
 
 export async function getPersonProfile(id: string): Promise<{ source: Source; person: PersonProfile | null }> {
