@@ -2,7 +2,7 @@ import type { NextAuthOptions } from "next-auth";
 import AzureADProvider from "next-auth/providers/azure-ad";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { MOCK, assertLiveAuthConfig } from "./config";
-import { ALL_ROLES, rolesFromClaims, type Role } from "./roles";
+import { ALL_ROLES, rolesFromClaims, rolesFromEnvEmails, type Role } from "./roles";
 
 /** Delegated Graph scopes. Admin consent is granted once by the M365 Global Admin. */
 export const GRAPH_SCOPES = [
@@ -108,11 +108,11 @@ export const authOptions: NextAuthOptions = {
           token.roles = ALL_ROLES;
           return token;
         }
-        const p = profile as { groups?: string[]; roles?: string[]; oid?: string } | undefined;
+        const p = profile as { groups?: string[]; roles?: string[]; oid?: string; email?: string; preferred_username?: string } | undefined;
         token.accessToken = account.access_token;
         token.refreshToken = account.refresh_token;
         token.expiresAt = account.expires_at;
-        token.roles = rolesFromClaims(p?.groups, p?.roles);
+        token.roles = rolesFromClaims(p?.groups, p?.roles, token.email ?? p?.email ?? p?.preferred_username);
         token.oid = p?.oid;
         return token;
       }
@@ -122,10 +122,12 @@ export const authOptions: NextAuthOptions = {
     },
     async session({ session, token }) {
       // The Graph access token is deliberately NOT copied into the session (it would reach the browser).
+      const email = session.user?.email ?? token.email ?? "";
+      const mergedRoles = Array.from(new Set<Role>([...(token.roles ?? ["staff"]), ...rolesFromEnvEmails(email)]));
       session.user = {
         name: session.user?.name ?? "",
-        email: session.user?.email ?? "",
-        roles: token.roles ?? ["staff"],
+        email,
+        roles: mergedRoles,
         oid: token.oid
       };
       session.mock = MOCK;
