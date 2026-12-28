@@ -678,33 +678,67 @@ export async function ackPolicy(userEmail: string, policyId: string): Promise<Po
   return { ...p, ackedAt: at };
 }
 
-export async function getLeaveBalances(userEmail: string): Promise<LeaveBalanceItem[]> {
+import {
+  computeLeavePolicyBalances,
+  monthsElapsedInYear,
+  type ComputedLeaveBalance,
+  type LeaveCategory
+} from "./leave-policy";
+
+export async function getPolicyLeaveBalances(
+  userEmail: string,
+  category: LeaveCategory = "non_esic"
+): Promise<ComputedLeaveBalance[]> {
+  const taken: Partial<Record<"PL" | "EL" | "CL" | "SL", number>> = { EL: 0, CL: 0, SL: 0 };
+  let carryForwardPL = 0;
+
   const prisma = getPrisma();
+  const year = new Date().getFullYear();
   if (prisma) {
     const emp = await ensureEmployee(prisma, userEmail);
-    const year = new Date().getFullYear();
-    const rows = await prisma.leaveBalance.findMany({ where: { employeeId: emp.id, year } });
-    const labels: Record<string, string> = { CL: "Casual Leave", SL: "Sick Leave", EL: "Earned Leave" };
-    return rows
-      .filter((r) => r.type in labels)
-      .map((r) => ({
-        type: r.type as LeaveType,
-        label: labels[r.type] ?? r.type,
-        opening: Number(r.opening),
-        taken: Number(r.taken)
-      }));
-  }
-  const takenByType: Record<LeaveType, number> = { CL: 2, SL: 1, EL: 5, LOP: 0 };
-  for (const r of db.leaveRequests) {
-    if (r.user === userEmail && r.status === "approved") {
-      takenByType[r.type] += r.days;
+    const [balRows, reqRows] = await Promise.all([
+      prisma.leaveBalance.findMany({ where: { employeeId: emp.id, year } }),
+      prisma.leaveRequest.findMany({
+        where: {
+          employeeId: emp.id,
+          status: "APPROVED",
+          from: { gte: new Date(`${year}-01-01T00:00:00Z`), lte: new Date(`${year}-12-31T23:59:59Z`) }
+        }
+      })
+    ]);
+    for (const r of reqRows) {
+      if (r.type === "EL" || r.type === "CL" || r.type === "SL") {
+        taken[r.type] = (taken[r.type] ?? 0) + Number(r.days);
+      }
+    }
+    const elBal = balRows.find((b) => b.type === "EL");
+    if (elBal) carryForwardPL = Math.max(0, Number(elBal.opening));
+  } else {
+    for (const r of db.leaveRequests) {
+      if (r.user === userEmail && r.status === "approved" && r.from.startsWith(`${year}-`)) {
+        if (r.type === "EL" || r.type === "CL" || r.type === "SL") {
+          taken[r.type] = (taken[r.type] ?? 0) + r.days;
+        }
+      }
     }
   }
-  return [
-    { type: "CL", label: "Casual Leave", opening: 6, taken: takenByType.CL },
-    { type: "SL", label: "Sick Leave", opening: 6, taken: takenByType.SL },
-    { type: "EL", label: "Earned Leave", opening: 10, taken: takenByType.EL }
-  ];
+
+  return computeLeavePolicyBalances({
+    category,
+    monthsElapsed: monthsElapsedInYear(),
+    carryForwardPL,
+    taken
+  });
+}
+
+export async function getLeaveBalances(userEmail: string): Promise<LeaveBalanceItem[]> {
+  const computed = await getPolicyLeaveBalances(userEmail, "non_esic");
+  return computed.map((b) => ({
+    type: b.dbType,
+    label: b.code === "PL" ? "Privilege Leave (PL)" : b.label,
+    opening: b.earned,
+    taken: b.taken
+  }));
 }
 
 export async function listLeaveRequests(userEmail: string): Promise<LeaveRequestItem[]> {

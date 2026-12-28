@@ -1,12 +1,14 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { LeaveCategory } from "@/lib/leave-policy";
 
-export default function LeaveForm() {
+export default function LeaveForm({ category }: { category: LeaveCategory }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
+  const isEsic = category === "esic";
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -18,7 +20,8 @@ export default function LeaveForm() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          type: String(f.get("type") ?? "CL"),
+          type: String(f.get("type") ?? "PL"),
+          category,
           from: String(f.get("from") ?? ""),
           to: String(f.get("to") ?? ""),
           days: Number(f.get("days") ?? 1),
@@ -45,10 +48,12 @@ export default function LeaveForm() {
       <h2 className="itf-card-title">Apply for <b>leave</b></h2>
       <div className="itf-grid-auto" style={{ ["--min" as string]: "180px" }}>
         <label className="itf-field">Leave type
-          <select className="itf-input" name="type" defaultValue="CL">
-            <option value="CL">CL · Casual Leave</option>
-            <option value="SL">SL · Sick Leave</option>
-            <option value="EL">EL · Earned Leave</option>
+          <select className="itf-input" name="type" defaultValue="PL">
+            <option value="PL">PL · Privilege Leave (15/yr · 1.25/mo)</option>
+            <option value="CL">CL · Casual Leave (8/yr · 0.67/mo)</option>
+            <option value="SL" disabled={isEsic}>
+              SL · Sick Leave {isEsic ? "(Not eligible under ESIC)" : "(8/yr · 0.67/mo)"}
+            </option>
             <option value="LOP">LOP · Loss of Pay</option>
           </select>
         </label>

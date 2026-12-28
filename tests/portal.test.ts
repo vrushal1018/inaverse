@@ -5,6 +5,12 @@ import { rupeesInWords } from "../lib/format";
 import { rolesFromClaims, can } from "../lib/roles";
 import { isProposalExpired } from "../lib/proposals";
 import {
+  capCarryForwardPL,
+  computeLeavePolicyBalances,
+  leaveCategoryFromSalary,
+  validateLeaveRequest
+} from "../lib/leave-policy";
+import {
   accept,
   createDocumentShare,
   createInvoiceDraft,
@@ -150,4 +156,38 @@ test("DocumentShare creates unguessable tokens, enforces ownership, and revokes"
   // Owner can revoke
   const revoked = await revokeDocumentShare(share.shareToken, "owner@inatechfm.com", false);
   assert.ok(revoked?.revokedAt);
+});
+
+test("Leave policy enforces ESIC eligibility, monthly accrual, and PL 45-day carry-forward cap", () => {
+  assert.equal(leaveCategoryFromSalary(21000), "esic");
+  assert.equal(leaveCategoryFromSalary(18000), "esic");
+  assert.equal(leaveCategoryFromSalary(21001), "non_esic");
+
+  // Month 1: PL = 1.25, CL = 0.67 (< 1 day), SL = 0 for ESIC
+  const esicM1 = computeLeavePolicyBalances({ category: "esic", monthsElapsed: 1 });
+  assert.equal(esicM1.find((b) => b.code === "PL")?.earned, 1.25);
+  assert.equal(esicM1.find((b) => b.code === "CL")?.earned, 0.67);
+  assert.equal(esicM1.find((b) => b.code === "SL")?.eligible, false);
+  assert.equal(esicM1.find((b) => b.code === "SL")?.available, 0);
+
+  // ESIC cannot apply for SL
+  assert.match(
+    validateLeaveRequest({ type: "SL", days: 1, category: "esic", balances: esicM1 }) ?? "",
+    /ESIC/
+  );
+  // Cannot take 1 full CL in Month 1 (only 0.67 earned)
+  assert.match(
+    validateLeaveRequest({ type: "CL", days: 1, category: "esic", balances: esicM1 }) ?? "",
+    /0\.67/
+  );
+
+  // Month 2: Non-ESIC has 1.33 CL and 1.33 SL earned -> 1 full day allowed
+  const nonEsicM2 = computeLeavePolicyBalances({ category: "non_esic", monthsElapsed: 2 });
+  assert.equal(validateLeaveRequest({ type: "CL", days: 1, category: "non_esic", balances: nonEsicM2 }), null);
+  assert.equal(validateLeaveRequest({ type: "SL", days: 1, category: "non_esic", balances: nonEsicM2 }), null);
+
+  // PL carry-forward capped at 45 max
+  assert.equal(capCarryForwardPL(52), 45);
+  const capped = computeLeavePolicyBalances({ category: "non_esic", monthsElapsed: 6, carryForwardPL: 42 });
+  assert.equal(capped.find((b) => b.code === "PL")?.earned, 45);
 });
