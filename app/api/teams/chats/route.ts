@@ -25,8 +25,22 @@ export async function GET() {
       source: "sample",
       needsConsent: false,
       items: [
-        { id: "demo-1", title: "Lipson Paul", subtitle: "One-on-one · Demo", initials: "LP", webUrl: "https://teams.microsoft.com/" },
-        { id: "demo-2", title: "ISW · Projects", subtitle: "Group chat · Demo", initials: "IS", webUrl: "https://teams.microsoft.com/" }
+        {
+          id: "demo-1",
+          title: "Lipson Paul",
+          subtitle: "One-on-one · Demo",
+          initials: "LP",
+          webUrl: "https://teams.microsoft.com/",
+          lastUpdatedDateTime: "2026-12-28T08:42:00Z"
+        },
+        {
+          id: "demo-2",
+          title: "ISW · Projects",
+          subtitle: "Group chat · Demo",
+          initials: "IS",
+          webUrl: "https://teams.microsoft.com/",
+          lastUpdatedDateTime: "2026-12-28T07:30:00Z"
+        }
       ]
     });
   }
@@ -66,7 +80,8 @@ export async function GET() {
       title,
       subtitle,
       initials: initialsOf(title),
-      webUrl: c.webUrl || "https://teams.microsoft.com/"
+      webUrl: c.webUrl || "https://teams.microsoft.com/",
+      lastUpdatedDateTime: c.lastUpdatedDateTime || ""
     };
   });
 

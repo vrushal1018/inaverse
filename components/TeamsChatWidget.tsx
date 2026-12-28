@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type ChatSummary = {
   id: string;
@@ -7,6 +7,7 @@ type ChatSummary = {
   subtitle: string;
   initials: string;
   webUrl: string;
+  lastUpdatedDateTime?: string;
 };
 
 type ChatMessage = {
@@ -26,35 +27,156 @@ export default function TeamsChatWidget() {
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [unreadIds, setUnreadIds] = useState<string[]>([]);
+  const [toast, setToast] = useState<ChatSummary | null>(null);
+  const [desktopAlerts, setDesktopAlerts] = useState(false);
 
+  const seenMapRef = useRef<Record<string, string>>({});
+  const seededRef = useRef(false);
+  const consentBlockedRef = useRef(false);
+  const openRef = useRef(open);
+  const activeIdRef = useRef<string | null>(null);
+  const desktopAlertsRef = useRef(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  openRef.current = open;
+  activeIdRef.current = active?.id ?? null;
+  desktopAlertsRef.current = desktopAlerts;
+
+  const showToast = useCallback((chat: ChatSummary) => {
+    setToast(chat);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 6000);
+    if (desktopAlertsRef.current && typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(`Teams Chat · ${chat.title}`, {
+          body: "New message — click to view in the Ina portal."
+        });
+      } catch {
+        // Ignore if browser blocks notifications in this context.
+      }
+    }
+  }, []);
+
+  const fetchChats = useCallback(
+    async (showSpinner = false) => {
+      if (consentBlockedRef.current) return;
+      if (showSpinner) {
+        setLoading(true);
+        setNote("");
+      }
+      try {
+        const res = await fetch("/api/teams/chats", { cache: "no-store" });
+        const d = (await res.json()) as { items?: ChatSummary[]; message?: string; needsConsent?: boolean };
+        const items = d.items ?? [];
+        if (d.needsConsent) consentBlockedRef.current = true;
+        if (d.message && showSpinner) setNote(d.message);
+
+        if (!seededRef.current) {
+          for (const c of items) {
+            if (c.lastUpdatedDateTime) seenMapRef.current[c.id] = c.lastUpdatedDateTime;
+          }
+          seededRef.current = items.length > 0 || Boolean(d.needsConsent);
+        } else {
+          const newlyUnread: ChatSummary[] = [];
+          for (const c of items) {
+            const ts = c.lastUpdatedDateTime;
+            if (!ts) continue;
+            const prev = seenMapRef.current[c.id];
+            const isViewing = openRef.current && activeIdRef.current === c.id;
+            if ((!prev || ts > prev) && !isViewing) {
+              seenMapRef.current[c.id] = ts;
+              newlyUnread.push(c);
+            } else if (isViewing) {
+              seenMapRef.current[c.id] = ts;
+            }
+          }
+          if (newlyUnread.length > 0) {
+            setUnreadIds((prev) => Array.from(new Set([...prev, ...newlyUnread.map((c) => c.id)])));
+            showToast(newlyUnread[0]);
+          }
+        }
+
+        setChats(items);
+      } catch {
+        if (showSpinner) setNote("Could not load Teams chats.");
+      } finally {
+        if (showSpinner) setLoading(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Initial background check + poll every 20s while tab is visible so notifications stay inside the portal.
   useEffect(() => {
-    if (!open || chats.length > 0) return;
-    setLoading(true);
-    setNote("");
-    fetch("/api/teams/chats")
-      .then((r) => r.json())
-      .then((d: { items?: ChatSummary[]; message?: string }) => {
-        setChats(d.items ?? []);
-        if (d.message) setNote(d.message);
-      })
-      .catch(() => setNote("Could not load Teams chats."))
-      .finally(() => setLoading(false));
-  }, [open, chats.length]);
+    fetchChats(false);
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") fetchChats(false);
+    }, 20000);
+    return () => {
+      clearInterval(id);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, [fetchChats]);
 
-  async function openThread(chat: ChatSummary) {
-    setActive(chat);
-    setMessages([]);
-    setNote("");
-    setLoading(true);
+  // Refresh chat list when drawer opens.
+  useEffect(() => {
+    if (open) {
+      fetchChats(chats.length === 0);
+    }
+  }, [open, fetchChats, chats.length]);
+
+  const loadMessages = useCallback(async (chatId: string, showSpinner = false) => {
+    if (showSpinner) {
+      setMessages([]);
+      setNote("");
+      setLoading(true);
+    }
     try {
-      const res = await fetch(`/api/teams/chats/${encodeURIComponent(chat.id)}/messages`);
+      const res = await fetch(`/api/teams/chats/${encodeURIComponent(chatId)}/messages`, { cache: "no-store" });
       const d = (await res.json()) as { items?: ChatMessage[]; error?: string };
       if (res.ok) setMessages(d.items ?? []);
-      else setNote(d.error || "Could not load messages.");
+      else if (showSpinner) setNote(d.error || "Could not load messages.");
     } catch {
-      setNote("Network error loading messages.");
+      if (showSpinner) setNote("Network error loading messages.");
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
+    }
+  }, []);
+
+  // Poll the currently open chat thread every 10s so replies appear live.
+  useEffect(() => {
+    if (!open || !active) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") loadMessages(active.id, false);
+    }, 10000);
+    return () => clearInterval(id);
+  }, [open, active, loadMessages]);
+
+  async function openThread(chat: ChatSummary) {
+    setOpen(true);
+    setActive(chat);
+    setToast(null);
+    setUnreadIds((prev) => prev.filter((id) => id !== chat.id));
+    if (chat.lastUpdatedDateTime) seenMapRef.current[chat.id] = chat.lastUpdatedDateTime;
+    await loadMessages(chat.id, true);
+  }
+
+  async function toggleDesktopAlerts() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setNote("Browser notifications are not supported in this browser.");
+      return;
+    }
+    if (desktopAlerts) {
+      setDesktopAlerts(false);
+      return;
+    }
+    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (perm === "granted") {
+      setDesktopAlerts(true);
+      setNote("");
+    } else {
+      setNote("Allow notifications in your browser to receive portal chat alerts.");
     }
   }
 
@@ -84,8 +206,43 @@ export default function TeamsChatWidget() {
     }
   }
 
+  const unreadCount = unreadIds.length;
+
   return (
     <div className="itf-no-print" style={{ position: "fixed", right: 20, bottom: 20, zIndex: 50 }}>
+      {toast && !open && (
+        <button
+          type="button"
+          onClick={() => openThread(toast)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            width: "min(300px, calc(100vw - 32px))",
+            marginBottom: 10,
+            padding: "10px 12px",
+            background: "var(--itf-navy)",
+            color: "#fff",
+            border: "1px solid var(--itf-navy)",
+            borderLeft: "4px solid #5059C9",
+            boxShadow: "0 12px 28px rgba(11, 42, 74, 0.28)",
+            cursor: "pointer",
+            textAlign: "left",
+            font: "400 12px Poppins, Arial, sans-serif"
+          }}
+        >
+          <span className="itf-avatar" style={{ width: 30, height: 30, fontSize: 11, background: "#5059C9", color: "#fff" }}>
+            {toast.initials}
+          </span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <b style={{ display: "block", fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {toast.title}
+            </b>
+            <span style={{ opacity: 0.85 }}>New Teams message · Open</span>
+          </span>
+        </button>
+      )}
+
       {open && (
         <section
           aria-label="Microsoft Teams Chat"
@@ -119,6 +276,22 @@ export default function TeamsChatWidget() {
               </b>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <button
+                type="button"
+                onClick={toggleDesktopAlerts}
+                title={desktopAlerts ? "Portal browser alerts ON (click to mute)" : "Enable portal browser alerts"}
+                aria-label={desktopAlerts ? "Disable portal browser alerts" : "Enable portal browser alerts"}
+                style={{
+                  border: 0,
+                  background: "transparent",
+                  color: desktopAlerts ? "#7CE0C3" : "#B9CBDD",
+                  fontSize: 13,
+                  cursor: "pointer",
+                  padding: "0 2px"
+                }}
+              >
+                {desktopAlerts ? "Alerts on" : "Alerts off"}
+              </button>
               {active && (
                 <a href={active.webUrl} target="_blank" rel="noopener" style={{ color: "#B9CBDD", fontSize: 11, textDecoration: "none" }}>
                   Pop out
@@ -143,34 +316,43 @@ export default function TeamsChatWidget() {
             )}
             {loading && <div className="itf-muted" style={{ textAlign: "center", padding: 16 }}>Loading…</div>}
 
-            {!active && !loading && chats.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => openThread(c)}
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  alignItems: "center",
-                  textAlign: "left",
-                  width: "100%",
-                  padding: "10px 12px",
-                  border: "1px solid var(--itf-line)",
-                  background: "#fff",
-                  color: "var(--itf-navy)",
-                  cursor: "pointer",
-                  font: "400 13px Poppins, Arial, sans-serif"
-                }}
-              >
-                <span className="itf-avatar" style={{ width: 34, height: 34, fontSize: 12, background: "#5059C9", color: "#fff" }}>
-                  {c.initials}
-                </span>
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <b style={{ fontWeight: 600, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.title}</b>
-                  <span className="itf-muted" style={{ fontSize: 12 }}>{c.subtitle}</span>
-                </span>
-              </button>
-            ))}
+            {!active && !loading && chats.map((c) => {
+              const isUnread = unreadIds.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => openThread(c)}
+                  style={{
+                    display: "flex",
+                    gap: 10,
+                    alignItems: "center",
+                    textAlign: "left",
+                    width: "100%",
+                    padding: "10px 12px",
+                    border: `1px solid ${isUnread ? "#5059C9" : "var(--itf-line)"}`,
+                    background: isUnread ? "#F2F3FC" : "#fff",
+                    color: "var(--itf-navy)",
+                    cursor: "pointer",
+                    font: "400 13px Poppins, Arial, sans-serif"
+                  }}
+                >
+                  <span className="itf-avatar" style={{ width: 34, height: 34, fontSize: 12, background: "#5059C9", color: "#fff" }}>
+                    {c.initials}
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <b style={{ fontWeight: 600, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.title}</b>
+                    <span className="itf-muted" style={{ fontSize: 12 }}>{c.subtitle}</span>
+                  </span>
+                  {isUnread && (
+                    <span
+                      aria-label="Unread message"
+                      style={{ width: 9, height: 9, borderRadius: "50%", background: "var(--itf-alert)", flexShrink: 0 }}
+                    />
+                  )}
+                </button>
+              );
+            })}
 
             {!active && !loading && chats.length === 0 && !note && (
               <p className="itf-muted" style={{ margin: 0, textAlign: "center", padding: 16 }}>No recent Teams chats found.</p>
@@ -218,10 +400,11 @@ export default function TeamsChatWidget() {
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-label={open ? "Close Teams Chat" : "Open Teams Chat"}
+          onClick={() => { setOpen((v) => !v); setToast(null); }}
+          aria-label={open ? "Close Teams Chat" : unreadCount > 0 ? `Open Teams Chat (${unreadCount} unread)` : "Open Teams Chat"}
           title="Microsoft Teams Chat"
           style={{
+            position: "relative",
             width: 56,
             height: 56,
             borderRadius: "50%",
@@ -240,6 +423,28 @@ export default function TeamsChatWidget() {
             <circle cx="12.5" cy="10.5" r="1.2" fill="#5059C9" />
             <circle cx="16" cy="10.5" r="1.2" fill="#5059C9" />
           </svg>
+          {unreadCount > 0 && !open && (
+            <span
+              style={{
+                position: "absolute",
+                top: -2,
+                right: -2,
+                minWidth: 20,
+                height: 20,
+                padding: "0 5px",
+                borderRadius: 10,
+                background: "var(--itf-alert)",
+                color: "#fff",
+                fontSize: 11,
+                fontWeight: 600,
+                display: "grid",
+                placeItems: "center",
+                border: "2px solid #fff"
+              }}
+            >
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
         </button>
       </div>
     </div>
