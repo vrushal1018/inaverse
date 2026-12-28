@@ -4,6 +4,7 @@ import { PhaseTag } from "@/components/Brand";
 import { getSession } from "@/lib/session";
 import { getMe } from "@/lib/graph";
 import { can } from "@/lib/roles";
+import { coordKey, resolveLocationMap } from "@/lib/geocode";
 import { generateDailyReport, getDailyReport, istDay } from "@/lib/store";
 import DailyReportControls from "./DailyReportControls";
 
@@ -38,6 +39,11 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
   if (!report && day === today) {
     report = await generateDailyReport(day, s.user.email);
   }
+  const locNames = report
+    ? await resolveLocationMap(
+        report.rows.filter((r) => r.location).map((r) => r.location!)
+      )
+    : new Map<string, string>();
 
   const statusPill = (st: "still_in" | "checked_out" | "offline") => {
     if (st === "still_in") return <span className="itf-pill itf-pill--action">Still in (online)</span>;
@@ -131,16 +137,22 @@ export default async function DailyReportPage({ searchParams }: { searchParams: 
                           </td>
                           <td className="itf-num">{r.hoursWorked}</td>
                           <td style={{ whiteSpace: "nowrap" }}>
-                            {r.location ? (
-                              <a
-                                href={`https://maps.google.com/?q=${r.location.lat},${r.location.lng}`}
-                                target="_blank"
-                                rel="noopener"
-                                style={{ fontSize: 13, color: "var(--itf-blue-text)" }}
-                              >
-                                View map
-                              </a>
-                            ) : (
+                            {r.location ? (() => {
+                              const place = locNames.get(coordKey(r.location.lat, r.location.lng));
+                              return (
+                                <span style={{ display: "inline-flex", flexDirection: "column", gap: 2 }}>
+                                  {place && <span style={{ fontSize: 13 }}>{place}</span>}
+                                  <a
+                                    href={`https://maps.google.com/?q=${r.location.lat},${r.location.lng}`}
+                                    target="_blank"
+                                    rel="noopener"
+                                    style={{ fontSize: 12, color: "var(--itf-blue-text)" }}
+                                  >
+                                    View map
+                                  </a>
+                                </span>
+                              );
+                            })() : (
                               <span className="itf-muted">—</span>
                             )}
                           </td>

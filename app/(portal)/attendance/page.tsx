@@ -4,6 +4,7 @@ import { PhaseTag } from "@/components/Brand";
 import { getSession } from "@/lib/session";
 import { getMe } from "@/lib/graph";
 import { can } from "@/lib/roles";
+import { coordKey, resolveLocationMap } from "@/lib/geocode";
 import { istDay, listAttendanceForDay } from "@/lib/store";
 import AttendanceControls from "./AttendanceControls";
 
@@ -35,6 +36,12 @@ export default async function AttendancePage({ searchParams }: { searchParams: {
   }
 
   const rows = await listAttendanceForDay(day);
+  const allCoords = rows.flatMap((r) =>
+    r.sessions
+      .filter((sess) => typeof sess.lat === "number" && typeof sess.lng === "number")
+      .map((sess) => ({ lat: sess.lat!, lng: sess.lng! }))
+  );
+  const locNames = await resolveLocationMap(allCoords);
   const punchedIn = rows.filter((r) => r.status === "punched_in").length;
   const punchedOut = rows.filter((r) => r.status === "punched_out").length;
   const notPunched = rows.filter((r) => r.status === "not_punched").length;
@@ -131,19 +138,27 @@ export default async function AttendancePage({ searchParams }: { searchParams: {
                             {r.sessions.map((sess, i) => (
                               <span key={i} style={{ whiteSpace: "nowrap" }}>
                                 {sess.in} → {sess.out ?? "Active"}
-                                {typeof sess.lat === "number" && typeof sess.lng === "number" && (
-                                  <>
-                                    {" "}
-                                    <a
-                                      href={`https://maps.google.com/?q=${sess.lat},${sess.lng}`}
-                                      target="_blank"
-                                      rel="noopener"
-                                      style={{ fontSize: 11, color: "var(--itf-blue-text)" }}
-                                    >
-                                      (map)
-                                    </a>
-                                  </>
-                                )}
+                                {typeof sess.lat === "number" && typeof sess.lng === "number" && (() => {
+                                  const place = locNames.get(coordKey(sess.lat, sess.lng));
+                                  return (
+                                    <>
+                                      {" "}
+                                      {place && (
+                                        <span className="itf-muted" style={{ fontSize: 12 }}>
+                                          · {place}
+                                        </span>
+                                      )}{" "}
+                                      <a
+                                        href={`https://maps.google.com/?q=${sess.lat},${sess.lng}`}
+                                        target="_blank"
+                                        rel="noopener"
+                                        style={{ fontSize: 11, color: "var(--itf-blue-text)" }}
+                                      >
+                                        (map)
+                                      </a>
+                                    </>
+                                  );
+                                })()}
                               </span>
                             ))}
                           </div>
