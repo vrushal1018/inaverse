@@ -690,29 +690,24 @@ export async function getPolicyLeaveBalances(
   category: LeaveCategory = "non_esic"
 ): Promise<ComputedLeaveBalance[]> {
   const taken: Partial<Record<"PL" | "EL" | "CL" | "SL", number>> = { EL: 0, CL: 0, SL: 0 };
-  let carryForwardPL = 0;
+  const carryForwardPL = 0;
 
   const prisma = getPrisma();
   const year = new Date().getFullYear();
   if (prisma) {
     const emp = await ensureEmployee(prisma, userEmail);
-    const [balRows, reqRows] = await Promise.all([
-      prisma.leaveBalance.findMany({ where: { employeeId: emp.id, year } }),
-      prisma.leaveRequest.findMany({
-        where: {
-          employeeId: emp.id,
-          status: "APPROVED",
-          from: { gte: new Date(`${year}-01-01T00:00:00Z`), lte: new Date(`${year}-12-31T23:59:59Z`) }
-        }
-      })
-    ]);
+    const reqRows = await prisma.leaveRequest.findMany({
+      where: {
+        employeeId: emp.id,
+        status: "APPROVED",
+        from: { gte: new Date(`${year}-01-01T00:00:00Z`), lte: new Date(`${year}-12-31T23:59:59Z`) }
+      }
+    });
     for (const r of reqRows) {
       if (r.type === "EL" || r.type === "CL" || r.type === "SL") {
         taken[r.type] = (taken[r.type] ?? 0) + Number(r.days);
       }
     }
-    const elBal = balRows.find((b) => b.type === "EL");
-    if (elBal) carryForwardPL = Math.max(0, Number(elBal.opening));
   } else {
     for (const r of db.leaveRequests) {
       if (r.user === userEmail && r.status === "approved" && r.from.startsWith(`${year}-`)) {
