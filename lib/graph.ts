@@ -176,7 +176,7 @@ export async function getMe(fallbackName: string) {
  * Search employees from Microsoft Entra ID (/users, requires User.ReadBasic.All).
  * Falls back to Supabase Employee table + sample directory when unconsented or in MOCK_MODE.
  */
-export async function searchPeople(query = ""): Promise<{ source: Source; items: DirectoryPerson[]; fallbackReason?: string }> {
+export async function searchPeople(query = ""): Promise<{ source: Source; items: DirectoryPerson[]; fallbackReason?: string; activeOnly?: boolean }> {
   const needle = query.trim().toLowerCase();
   type U = {
     id: string;
@@ -186,13 +186,29 @@ export async function searchPeople(query = ""): Promise<{ source: Source; items:
     jobTitle: string | null;
     department: string | null;
     officeLocation: string | null;
+    userType?: string | null;
   };
-  const r = await graphWithStatus<{ value: U[] }>(
-    "/users?$top=999&$select=id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation"
+  // Try filtering strictly to enabled accounts (requires User.Read.All).
+  // Fall back to User.ReadBasic.All query if accountEnabled isn't permitted yet.
+  let activeOnly = true;
+  let r = await graphWithStatus<{ value: U[] }>(
+    "/users?$top=999&$filter=accountEnabled eq true&$select=id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation,userType"
   );
+  if (!r.data?.value) {
+    activeOnly = false;
+    r = await graphWithStatus<{ value: U[] }>(
+      "/users?$top=999&$select=id,displayName,mail,userPrincipalName,jobTitle,department,officeLocation"
+    );
+  }
   if (r.data?.value) {
     const mapped: DirectoryPerson[] = r.data.value
-      .filter((u) => u.displayName && (u.mail || u.userPrincipalName))
+      .filter(
+        (u) =>
+          u.displayName &&
+          (u.mail || u.userPrincipalName) &&
+          u.userType !== "Guest" &&
+          !u.userPrincipalName.includes("#EXT#")
+      )
       .map((u) => {
         const email = (u.mail || u.userPrincipalName).toLowerCase();
         return {
@@ -207,7 +223,7 @@ export async function searchPeople(query = ""): Promise<{ source: Source; items:
       })
       .filter((p) => !needle || `${p.name} ${p.email} ${p.jobTitle} ${p.department} ${p.office}`.toLowerCase().includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name));
-    return { source: "graph", items: mapped };
+    return { source: "graph", items: mapped, activeOnly };
   }
 
   const fallbackReason = MOCK ? "MOCK_MODE enabled" : `M365 /users HTTP ${r.status}`;

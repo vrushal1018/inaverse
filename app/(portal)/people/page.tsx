@@ -24,8 +24,12 @@ export default async function PeoplePage({ searchParams }: { searchParams: { q?:
               People <b style={{ color: "var(--itf-blue-text)" }}>directory</b><PhaseTag n={1} /><SampleTag show={directory.source === "sample"} />
             </h1>
             <p className="itf-muted" style={{ margin: 0 }}>
-              {directory.items.length} colleague{directory.items.length === 1 ? "" : "s"} found
-              {directory.source === "graph" ? " in Ina TechFM M365" : ` (portal members · ${directory.fallbackReason ?? "fallback"})`}.
+              {directory.items.length} {directory.activeOnly ? "active " : ""}colleague{directory.items.length === 1 ? "" : "s"} found
+              {directory.source === "graph"
+                ? directory.activeOnly
+                  ? " in Ina TechFM M365"
+                  : " in Ina TechFM M365 (grant User.Read.All to hide disabled accounts)"
+                : ` (portal members · ${directory.fallbackReason ?? "fallback"})`}.
             </p>
           </div>
           <form method="GET" style={{ display: "flex", gap: 8 }}>
