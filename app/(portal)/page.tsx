@@ -7,7 +7,7 @@ import { Dot, PhaseTag, SampleTag } from "@/components/Brand";
 import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
 import { getSession } from "@/lib/session";
 import { getInbox, getMe, getTeams, getTeamsAnnouncements, getToday } from "@/lib/graph";
-import { getPunch, listPendingApprovals, listPolicies, listStoredProposals } from "@/lib/store";
+import { getPolicyLeaveBalances, getPunch, listLeaveRequests, listPendingApprovals, listPolicies, listStoredProposals } from "@/lib/store";
 import { inr, greeting, longDate } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { ISW_BRAND } from "@/lib/config";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function Dashboard({ searchParams }: { searchParams: { tab?: string } }) {
   const session = (await getSession())!;
   const tab = searchParams.tab === "isw" ? "isw" : "itf";
-  const [me, inbox, today, teams, announcementsFeed, pendingApprovals, punch, policies, storedProposals] = await Promise.all([
+  const [me, inbox, today, teams, announcementsFeed, pendingApprovals, punch, policies, storedProposals, leaveBalances, leaveRequests] = await Promise.all([
     getMe(session.user.name),
     getInbox(),
     getToday(),
@@ -28,7 +28,9 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
     can(session.user.roles, "manager", "hr", "finance") ? listPendingApprovals() : Promise.resolve([]),
     getPunch(session.user.email),
     listPolicies(session.user.email),
-    listStoredProposals()
+    listStoredProposals(),
+    getPolicyLeaveBalances(session.user.email, "non_esic"),
+    listLeaveRequests(session.user.email)
   ]);
   const approvals = pendingApprovals;
   const pendingPolicies = policies.filter((p) => p.mustAck && !p.ackedAt).length;
@@ -80,7 +82,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           </div>
         </section>
 
-        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} copilotPrompts={copilotPrompts} storedProposals={storedProposals} sampleHr={sampleHr} /> : <IswTab />}
+        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} copilotPrompts={copilotPrompts} storedProposals={storedProposals} leaveBalances={leaveBalances} leaveRequests={leaveRequests} sampleHr={sampleHr} /> : <IswTab />}
 
         {/* 12, 13, 10, 11. Work tools */}
         <section aria-label="Work tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -120,21 +122,33 @@ type Teams = Awaited<ReturnType<typeof getTeams>>;
 type Announcements = Awaited<ReturnType<typeof getTeamsAnnouncements>>;
 type ApprovalsList = Awaited<ReturnType<typeof listPendingApprovals>>;
 type StoredProposalsList = Awaited<ReturnType<typeof listStoredProposals>>;
+type PolicyBalancesList = Awaited<ReturnType<typeof getPolicyLeaveBalances>>;
+type LeaveRequestsList = Awaited<ReturnType<typeof listLeaveRequests>>;
 
-function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, storedProposals, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ApprovalsList; announcements: Announcements; copilotPrompts: string[]; storedProposals: StoredProposalsList; sampleHr: boolean }) {
+function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, storedProposals, leaveBalances, leaveRequests, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ApprovalsList; announcements: Announcements; copilotPrompts: string[]; storedProposals: StoredProposalsList; leaveBalances: PolicyBalancesList; leaveRequests: LeaveRequestsList; sampleHr: boolean }) {
   const k = S.kpis;
   const nextHoliday = getNextHoliday("Maharashtra");
-  const split = Object.entries(k.leave.split);
+  const totalAvailable = Math.round(leaveBalances.reduce((sum, b) => sum + b.available, 0) * 100) / 100;
+  const totalTaken = Math.round(leaveBalances.reduce((sum, b) => sum + b.taken, 0) * 100) / 100;
+  const pendingLeaveCount = leaveRequests.filter((r) => r.status === "pending").length;
+  const split = leaveBalances.map((b) => [b.code, b.available] as const);
   const shades = ["#2495D3", "#7CC3EA", "#0B2A4A"];
   return (
     <>
       {/* 2. Dashboard tiles */}
       <p className="itf-eyebrow" style={{ marginBottom: -16 }}>My month<PhaseTag n={2} /><SampleTag show={sampleHr} /></p>
       <section aria-label="My month" className="itf-grid-auto" style={{ ["--min" as string]: "170px" }}>
-        <div className="itf-tile"><span className="itf-muted">Leave remaining</span><span className="itf-tile__big">{k.leave.remaining} <small style={{ fontSize: 14, fontWeight: 400 }}>days</small></span>
-          <div style={{ display: "flex", gap: 2, height: 6 }}>{split.map(([t, n], i) => <i key={t} style={{ flex: n, background: shades[i] }} />)}</div>
-          <span className="itf-muted">{split.map(([t, n]) => `${t} ${n}`).join(" · ")}</span></div>
-        <div className="itf-tile"><span className="itf-muted">Leave taken, 2026</span><span className="itf-tile__big">{k.leave.taken} <small style={{ fontSize: 14, fontWeight: 400 }}>days</small></span><span className="itf-muted">{k.leave.pending} request pending</span></div>
+        <Link href="/leave" className="itf-tile" style={{ textDecoration: "none", color: "inherit" }}>
+          <span className="itf-muted">Leave remaining</span>
+          <span className="itf-tile__big">{totalAvailable} <small style={{ fontSize: 14, fontWeight: 400 }}>days</small></span>
+          <div style={{ display: "flex", gap: 2, height: 6 }}>{split.map(([t, n], i) => <i key={t} style={{ flex: Math.max(0.1, n), background: shades[i] }} />)}</div>
+          <span className="itf-muted">{split.map(([t, n]) => `${t} ${n}`).join(" · ")}</span>
+        </Link>
+        <Link href="/leave" className="itf-tile" style={{ textDecoration: "none", color: "inherit" }}>
+          <span className="itf-muted">Leave taken, {new Date().getFullYear()}</span>
+          <span className="itf-tile__big">{totalTaken} <small style={{ fontSize: 14, fontWeight: 400 }}>days</small></span>
+          <span className="itf-muted">{pendingLeaveCount} request{pendingLeaveCount === 1 ? "" : "s"} pending</span>
+        </Link>
         <div className="itf-tile"><span className="itf-muted">Login hours, this week</span><span className="itf-tile__big">{k.hours.week}</span>
           <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 40 }} aria-label="Hours per day">
             {k.hours.days.map(([d, h], i) => (
