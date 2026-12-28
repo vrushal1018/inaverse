@@ -18,3 +18,4 @@ export async function GET(req: Request) {
   const rows = await listAttendanceForDay(day);
   return NextResponse.json({ day, rows });
 }
+

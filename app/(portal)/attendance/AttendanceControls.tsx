@@ -65,3 +65,4 @@ export default function AttendanceControls({ day, rows }: { day: string; rows: A
     </div>
   );
 }
+
