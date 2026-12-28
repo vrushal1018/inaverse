@@ -64,3 +64,4 @@ export async function resolveLocationMap(coords: { lat: number; lng: number }[])
 }
 
 export const coordKey = (lat: number, lng: number) => `${lat.toFixed(3)},${lng.toFixed(3)}`;
+
