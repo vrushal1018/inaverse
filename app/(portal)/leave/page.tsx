@@ -27,7 +27,9 @@ export default async function LeavePage() {
           <h1 style={{ margin: "8px 0 6px", fontSize: "clamp(28px, 3.4vw, 40px)" }}>
             My <b style={{ color: "var(--itf-blue-text)" }}>leave</b><PhaseTag n={2} />
           </h1>
-          <p className="itf-muted" style={{ margin: 0 }}>Up to 10 EL carry forward at year-end. Requests route to your manager in Approvals.</p>
+          <p className="itf-muted" style={{ margin: 0 }}>
+            Up to 10 EL carry forward at year-end. Requests route to your manager in Approvals. · <Link href="/holidays">View 2027 Holiday calendar →</Link>
+          </p>
         </div>
 
         <section className="itf-grid-auto" style={{ ["--min" as string]: "200px" }} aria-label="Leave balances">

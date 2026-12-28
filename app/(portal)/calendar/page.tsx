@@ -24,9 +24,12 @@ export default async function CalendarPage() {
             </h1>
             <p className="itf-muted" style={{ margin: 0 }}>Next 7 days in Asia/Kolkata (IST) from your M365 calendar.</p>
           </div>
-          <a href="https://outlook.office.com/calendar/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost">
-            Open Outlook Calendar
-          </a>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Link href="/holidays" className="itf-btn">2027 Holiday calendar</Link>
+            <a href="https://outlook.office.com/calendar/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost">
+              Open Outlook Calendar
+            </a>
+          </div>
         </div>
 
         <section className="itf-card" aria-label="Connected calendars">

@@ -11,6 +11,7 @@ import { getPunch, listPendingApprovals, listPolicies, listStoredProposals } fro
 import { inr, greeting, longDate } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { ISW_BRAND } from "@/lib/config";
+import { getNextHoliday } from "@/data/holidays";
 import * as S from "@/data/sample";
 
 export const dynamic = "force-dynamic";
@@ -119,6 +120,7 @@ type StoredProposalsList = Awaited<ReturnType<typeof listStoredProposals>>;
 
 function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, storedProposals, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ApprovalsList; announcements: Announcements; copilotPrompts: string[]; storedProposals: StoredProposalsList; sampleHr: boolean }) {
   const k = S.kpis;
+  const nextHoliday = getNextHoliday("Maharashtra");
   const split = Object.entries(k.leave.split);
   const shades = ["#2495D3", "#7CC3EA", "#0B2A4A"];
   return (
@@ -142,7 +144,7 @@ function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts,
           <span className="itf-muted">of {k.hours.target} h · in {k.hours.firstIn} today</span></div>
         <div className="itf-tile"><span className="itf-muted">Attendance, December</span><span className="itf-tile__big">{k.attendance.pct}%</span><span className="itf-muted">{k.attendance.late} late mark · {k.attendance.regularise} regularise</span></div>
         <div className="itf-tile"><span className="itf-muted">Approvals waiting</span><span className="itf-tile__big" style={{ color: "var(--itf-alert)" }}>{approvals.length}</span><span className="itf-muted">leave and offers</span></div>
-        <div className="itf-tile" style={{ background: "var(--itf-blue-text)", color: "#fff" }}><span style={{ fontSize: 13 }}>Next holiday</span><span className="itf-tile__big" style={{ fontSize: 24 }}>{k.holiday.date}</span><span style={{ fontSize: 13 }}>{k.holiday.name}</span></div>
+        <Link href="/holidays" className="itf-tile" style={{ background: "var(--itf-blue-text)", color: "#fff" }}><span style={{ fontSize: 13 }}>Next holiday · {nextHoliday.region}</span><span className="itf-tile__big" style={{ fontSize: 24 }}>{nextHoliday.date}</span><span style={{ fontSize: 13 }}>{nextHoliday.name}</span></Link>
       </section>
 
       <div className="itf-cols">
