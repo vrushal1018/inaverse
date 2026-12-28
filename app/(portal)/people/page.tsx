@@ -56,11 +56,18 @@ export default async function PeoplePage({ searchParams }: { searchParams: { q?:
                   <div className="itf-muted">{p.email}</div>
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <Link
+                    href={`/people/${encodeURIComponent(p.id)}`}
+                    className="itf-btn"
+                    style={{ minHeight: 36 }}
+                  >
+                    View profile
+                  </Link>
                   <a
                     href={`https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(p.email)}`}
                     target="_blank"
                     rel="noopener"
-                    className="itf-btn"
+                    className="itf-btn itf-btn--ghost"
                     style={{ minHeight: 36 }}
                   >
                     Teams chat
