@@ -10,3 +10,4 @@ export async function GET() {
   const data = await getToday();
   return NextResponse.json(data);
 }
+
