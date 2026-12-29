@@ -110,6 +110,32 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [formPlatform, setFormPlatform] = useState<Platform>("linkedin");
+  const [imageData, setImageData] = useState<string>("");
+
+  function handleImageFile(file?: File) {
+    if (!file) {
+      setImageData("");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result || "");
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 900;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setImageData(canvas.toDataURL("image/jpeg", 0.84));
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  }
 
   useEffect(() => {
     fetch("/api/social", { cache: "no-store" })
@@ -138,7 +164,8 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           platform: formPlatform,
-          postUrl: String(f.get("postUrl") ?? "")
+          postUrl: String(f.get("postUrl") ?? ""),
+          imageUrl: imageData || undefined
         })
       });
       const d = (await res.json()) as SocialPost & { error?: string };
@@ -146,6 +173,7 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
         setPosts((prev) => [d, ...prev]);
         setOk("Post published to the portal!");
         form.reset();
+        setImageData("");
         setShowForm(false);
       } else {
         setErr(d.error ?? "Could not add post.");
@@ -241,7 +269,7 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
               <option value="instagram">Instagram</option>
             </select>
           </label>
-          <label className="itf-field" style={{ flex: "1 1 260px" }}>Post link
+          <label className="itf-field" style={{ flex: "1 1 240px" }}>Post link
             <input
               className="itf-input"
               type="url"
@@ -254,6 +282,15 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
                 if (/instagram\.com/i.test(v)) setFormPlatform("instagram");
                 else if (/linkedin\.com/i.test(v)) setFormPlatform("linkedin");
               }}
+            />
+          </label>
+          <label className="itf-field" style={{ flex: "0 1 200px" }}>Poster image (optional)
+            <input
+              className="itf-input"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              style={{ minHeight: 38, padding: "6px 8px", fontSize: 12 }}
+              onChange={(e) => handleImageFile(e.target.files?.[0])}
             />
           </label>
           <button type="submit" className="itf-btn" style={{ minHeight: 38 }} disabled={busy}>

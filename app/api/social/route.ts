@@ -11,7 +11,14 @@ const Body = z.object({
   postUrl: z.string().trim().url("Paste a valid LinkedIn or Instagram post link (https://...)."),
   title: z.string().trim().max(120).optional(),
   caption: z.string().trim().max(600).optional(),
-  imageUrl: z.string().trim().url("Image URL must start with https://").optional().or(z.literal("")),
+  imageUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) => !v || /^https?:\/\//i.test(v) || /^data:image\/(png|jpe?g|webp);base64,/i.test(v),
+      "Image must be a valid URL or PNG/JPG/WebP file."
+    )
+    .optional(),
   tag: z.string().trim().max(40).optional()
 });
 
