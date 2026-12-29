@@ -83,7 +83,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           </div>
         </section>
 
-        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} copilotPrompts={copilotPrompts} storedProposals={storedProposals} leaveBalances={leaveBalances} leaveRequests={leaveRequests} sampleHr={sampleHr} /> : <IswTab />}
+        {tab === "itf" ? <ItfTab inbox={inbox} today={today} teams={teams} approvals={approvals} announcements={announcementsFeed} copilotPrompts={copilotPrompts} storedProposals={storedProposals} leaveBalances={leaveBalances} leaveRequests={leaveRequests} canManageSocial={can(session.user.roles, "hr", "admin")} sampleHr={sampleHr} /> : <IswTab />}
 
         {/* 12, 13, 10, 11. Work tools */}
         <section aria-label="Work tools" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -126,7 +126,7 @@ type StoredProposalsList = Awaited<ReturnType<typeof listStoredProposals>>;
 type PolicyBalancesList = Awaited<ReturnType<typeof getPolicyLeaveBalances>>;
 type LeaveRequestsList = Awaited<ReturnType<typeof listLeaveRequests>>;
 
-function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, storedProposals, leaveBalances, leaveRequests, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ApprovalsList; announcements: Announcements; copilotPrompts: string[]; storedProposals: StoredProposalsList; leaveBalances: PolicyBalancesList; leaveRequests: LeaveRequestsList; sampleHr: boolean }) {
+function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts, storedProposals, leaveBalances, leaveRequests, canManageSocial, sampleHr }: { inbox: Inbox; today: Today; teams: Teams; approvals: ApprovalsList; announcements: Announcements; copilotPrompts: string[]; storedProposals: StoredProposalsList; leaveBalances: PolicyBalancesList; leaveRequests: LeaveRequestsList; canManageSocial: boolean; sampleHr: boolean }) {
   const k = S.kpis;
   const nextHoliday = getNextHoliday("Maharashtra");
   const totalAvailable = Math.round(leaveBalances.reduce((sum, b) => sum + b.available, 0) * 100) / 100;
@@ -216,7 +216,7 @@ function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts,
           </section>
 
           {/* Social media: Ina TechFM LinkedIn & Instagram (fills space beside Samachar) */}
-          <SocialFeedCard />
+          <SocialFeedCard canManage={canManageSocial} />
         </div>
 
         <aside className="itf-cols__side">

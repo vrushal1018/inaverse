@@ -148,6 +148,18 @@ export type ItTicketItem = {
   updatedAt: string;
 };
 
+export type SocialPostItem = {
+  id: string;
+  platform: "linkedin" | "instagram";
+  title: string;
+  caption: string;
+  postUrl: string;
+  imageUrl?: string;
+  tag?: string;
+  postedBy: string;
+  createdAt: string;
+};
+
 type DB = {
   approvals: Approval[];
   punches: Map<string, PunchSession[]>;
@@ -164,6 +176,7 @@ type DB = {
   dailyReports: Map<string, DailyReportData>;
   documentShares: Map<string, DocumentShareRecord>;
   itTickets: ItTicketItem[];
+  socialPosts: SocialPostItem[];
 };
 
 const SEEDED_POLICIES: Omit<PolicyItem, "ackedAt">[] = [
@@ -207,7 +220,8 @@ const db: DB =
     rateLimits: new Map(),
     dailyReports: new Map(),
     documentShares: new Map(),
-    itTickets: []
+    itTickets: [],
+    socialPosts: []
   });
 
 async function ensureEmployee(prisma: PrismaClient, email: string, name?: string) {
@@ -1484,4 +1498,86 @@ export async function updateItTicket(
   item.updatedAt = new Date().toISOString();
   await audit(who, `it_ticket.${status}`, item.ticketNo);
   return item;
+}
+
+export async function listSocialPosts(): Promise<SocialPostItem[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.socialPost.findMany({ orderBy: { createdAt: "desc" }, take: 24 });
+    return rows.map((r) => ({
+      id: r.id,
+      platform: r.platform === "instagram" ? "instagram" : "linkedin",
+      title: r.title,
+      caption: r.caption,
+      postUrl: r.postUrl,
+      imageUrl: r.imageUrl ?? undefined,
+      tag: r.tag ?? undefined,
+      postedBy: r.postedBy,
+      createdAt: r.createdAt.toISOString()
+    }));
+  }
+  return [...db.socialPosts];
+}
+
+export async function createSocialPost(input: {
+  platform: "linkedin" | "instagram";
+  title: string;
+  caption: string;
+  postUrl: string;
+  imageUrl?: string;
+  tag?: string;
+  postedBy: string;
+}): Promise<SocialPostItem> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const row = await prisma.socialPost.create({
+      data: {
+        platform: input.platform,
+        title: input.title,
+        caption: input.caption,
+        postUrl: input.postUrl,
+        imageUrl: input.imageUrl || null,
+        tag: input.tag || null,
+        postedBy: input.postedBy
+      }
+    });
+    await audit(input.postedBy, "social_post.created", row.id);
+    return {
+      id: row.id,
+      platform: row.platform === "instagram" ? "instagram" : "linkedin",
+      title: row.title,
+      caption: row.caption,
+      postUrl: row.postUrl,
+      imageUrl: row.imageUrl ?? undefined,
+      tag: row.tag ?? undefined,
+      postedBy: row.postedBy,
+      createdAt: row.createdAt.toISOString()
+    };
+  }
+  const item: SocialPostItem = {
+    id: crypto.randomUUID(),
+    ...input,
+    imageUrl: input.imageUrl || undefined,
+    tag: input.tag || undefined,
+    createdAt: new Date().toISOString()
+  };
+  db.socialPosts.unshift(item);
+  await audit(input.postedBy, "social_post.created", item.id);
+  return item;
+}
+
+export async function deleteSocialPost(id: string, who: string): Promise<boolean> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const existing = await prisma.socialPost.findUnique({ where: { id } });
+    if (!existing) return false;
+    await prisma.socialPost.delete({ where: { id } });
+    await audit(who, "social_post.deleted", id);
+    return true;
+  }
+  const idx = db.socialPosts.findIndex((p) => p.id === id);
+  if (idx < 0) return false;
+  db.socialPosts.splice(idx, 1);
+  await audit(who, "social_post.deleted", id);
+  return true;
 }
