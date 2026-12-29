@@ -82,6 +82,20 @@ function InstagramIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+function cleanTitle(raw: string): string {
+  return raw
+    .replace(/^.*?\bon\s+(?:Instagram|LinkedIn)\s*:\s*["“]?/i, "")
+    .replace(/["”]\s*$/, "")
+    .trim();
+}
+
+function cleanCaption(raw: string): string {
+  return raw
+    .replace(/^\d+\s+likes?,\s*\d+\s+comments?\s*[-–]\s*[^:]+:\s*["“]?/i, "")
+    .replace(/["”]\s*$/, "")
+    .trim();
+}
+
 function fmtDate(iso?: string) {
   if (!iso) return "";
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -254,16 +268,27 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
           No {filter} posts published yet. {canManage ? "Click + Add post above to publish one." : ""}
         </p>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns:
+              filtered.length === 1 ? "minmax(0, 1fr)" : "repeat(auto-fill, minmax(260px, 1fr))",
+            gap: 14
+          }}
+        >
           {filtered.map((p) => {
             const isLI = p.platform === "linkedin";
             const accent = isLI ? "#0A66C2" : "#DD2A7B";
+            const isSingle = filtered.length === 1;
+            const titleText = cleanTitle(p.title);
+            const captionText = cleanCaption(p.caption);
             return (
               <div
                 key={p.id}
                 style={{
                   display: "flex",
-                  flexDirection: "column",
+                  flexDirection: isSingle ? "row" : "column",
+                  flexWrap: "wrap",
                   background: "var(--itf-ground)",
                   border: "1px solid var(--itf-line)",
                   borderTop: `3px solid ${accent}`,
@@ -271,27 +296,61 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
                 }}
               >
                 {p.imageUrl && (
-                  <a href={p.postUrl} target="_blank" rel="noopener">
+                  <a
+                    href={p.postUrl}
+                    target="_blank"
+                    rel="noopener"
+                    style={{
+                      display: "grid",
+                      placeItems: "center",
+                      background: "#fff",
+                      flex: isSingle ? "0 0 min(280px, 100%)" : "none",
+                      borderRight: isSingle ? "1px solid var(--itf-line-2)" : "none",
+                      borderBottom: isSingle ? "none" : "1px solid var(--itf-line-2)",
+                      overflow: "hidden"
+                    }}
+                  >
                     <img
                       src={p.imageUrl}
-                      alt={p.title}
+                      alt={titleText}
                       loading="lazy"
-                      style={{ width: "100%", height: 155, objectFit: "cover", display: "block", background: "#DCE8F2" }}
+                      style={{
+                        width: "100%",
+                        height: isSingle ? 280 : 220,
+                        objectFit: "contain",
+                        display: "block",
+                        background: "#fff"
+                      }}
                     />
                   </a>
                 )}
-                <div style={{ display: "flex", flexDirection: "column", gap: 7, padding: 14, flex: 1 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 16, flex: "1 1 220px", minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: accent }}>
-                      {isLI ? <LinkedInIcon size={13} /> : <InstagramIcon size={13} />}
+                      {isLI ? <LinkedInIcon size={14} /> : <InstagramIcon size={14} />}
                       {p.tag || (isLI ? "LinkedIn" : "Instagram")}
                     </span>
                     <span className="itf-muted" style={{ fontSize: 11 }}>{fmtDate(p.createdAt)}</span>
                   </div>
-                  <b style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.35, color: "var(--itf-navy)" }}>{p.title}</b>
-                  <span style={{ fontSize: 13, lineHeight: 1.5, color: "var(--itf-body)", flex: 1 }}>{p.caption}</span>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 6, borderTop: "1px solid var(--itf-line-2)" }}>
-                    <a href={p.postUrl} target="_blank" rel="noopener" style={{ fontSize: 12, fontWeight: 500, color: "var(--itf-blue-text)" }}>
+                  <b style={{ fontWeight: 600, fontSize: 15, lineHeight: 1.35, color: "var(--itf-navy)" }}>
+                    {titleText}
+                  </b>
+                  <span
+                    style={{
+                      fontSize: 13,
+                      lineHeight: 1.55,
+                      color: "var(--itf-body)",
+                      flex: 1,
+                      display: "-webkit-box",
+                      WebkitLineClamp: isSingle ? 6 : 4,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden"
+                    }}
+                  >
+                    {captionText}
+                  </span>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 8, borderTop: "1px solid var(--itf-line-2)" }}>
+                    <a href={p.postUrl} target="_blank" rel="noopener" style={{ fontSize: 12, fontWeight: 600, color: "var(--itf-blue-text)" }}>
                       Open post →
                     </a>
                     {canManage && hasLivePosts && (
