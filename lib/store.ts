@@ -387,7 +387,12 @@ export async function togglePunch(
       sessions.push({ in: at, lat: coords?.lat, lng: coords?.lng });
       action = "attendance.in";
     } else {
-      sessions[sessions.length - 1] = { ...last, out: at };
+      sessions[sessions.length - 1] = {
+        ...last,
+        out: at,
+        lat: last.lat ?? coords?.lat,
+        lng: last.lng ?? coords?.lng
+      };
       action = "attendance.out";
     }
     const current = sessions[sessions.length - 1];
