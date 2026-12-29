@@ -268,162 +268,89 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
           No {filter} posts published yet. {canManage ? "Click + Add post above to publish one." : ""}
         </p>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-            gap: 16
-          }}
-        >
+        <div className="itf-social-grid">
           {filtered.map((p) => {
             const isLI = p.platform === "linkedin";
-            const accent = isLI ? "#0A66C2" : "#DD2A7B";
             const titleText = cleanTitle(p.title);
             const captionText = cleanCaption(p.caption);
             return (
-              <article
-                key={p.id}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  background: "#fff",
-                  border: "1px solid var(--itf-line)",
-                  borderRadius: 6,
-                  boxShadow: "0 2px 10px rgba(11, 42, 74, 0.06)",
-                  overflow: "hidden"
-                }}
-              >
-                {/* Juicer-style clean visual top */}
-                {p.imageUrl && (
-                  <a
-                    href={p.postUrl}
-                    target="_blank"
-                    rel="noopener"
-                    style={{
-                      display: "block",
-                      position: "relative",
-                      width: "100%",
-                      aspectRatio: "4 / 4",
-                      background: "var(--itf-ground)",
-                      overflow: "hidden"
-                    }}
+              <div key={p.id} className="itf-social-wrap" style={{ position: "relative" }}>
+                {canManage && hasLivePosts && (
+                  <button
+                    type="button"
+                    className="itf-social-del"
+                    aria-label={`Delete ${titleText}`}
+                    title="Delete post"
+                    onClick={() => removePost(p.id)}
                   >
-                    <img
-                      src={p.imageUrl}
-                      alt={titleText}
-                      loading="lazy"
+                    ×
+                  </button>
+                )}
+                <a href={p.postUrl} target="_blank" rel="noopener" className="itf-social-tile">
+                  {p.imageUrl ? (
+                    <img src={p.imageUrl} alt={titleText} loading="lazy" />
+                  ) : (
+                    <div
                       style={{
                         width: "100%",
                         height: "100%",
-                        objectFit: "contain",
-                        display: "block",
-                        background: "#fff"
+                        padding: 18,
+                        display: "flex",
+                        flexDirection: "column",
+                        justifyContent: "space-between",
+                        background: "var(--itf-ground)",
+                        color: "var(--itf-navy)"
                       }}
-                    />
-                    <span
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <span style={{ fontSize: 11, fontWeight: 600, color: "var(--itf-blue-text)" }}>
+                          {isLI ? "LinkedIn" : "@inatechfm"}
+                        </span>
+                        {isLI ? <LinkedInIcon size={16} /> : <InstagramIcon size={16} />}
+                      </div>
+                      <b style={{ fontSize: 15, lineHeight: 1.35, fontWeight: 600 }}>{titleText}</b>
+                      <span style={{ fontSize: 12, color: "var(--itf-muted)" }}>{fmtDate(p.createdAt)}</span>
+                    </div>
+                  )}
+
+                  {/* Hover overlay matching Juicer visual gallery */}
+                  <div className="itf-social-overlay">
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                        <img
+                          src="/ina-techfm-logo.png"
+                          alt=""
+                          style={{ width: 26, height: 26, borderRadius: "50%", objectFit: "contain", background: "#fff", padding: 2, flexShrink: 0 }}
+                        />
+                        <div style={{ lineHeight: 1.2, minWidth: 0 }}>
+                          <b style={{ display: "block", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {isLI ? "Ina TechFM" : "inatechfm"}
+                          </b>
+                          <span style={{ fontSize: 10.5, opacity: 0.85 }}>{fmtDate(p.createdAt)}</span>
+                        </div>
+                      </div>
+                      <span style={{ flexShrink: 0 }}>
+                        {isLI ? <LinkedInIcon size={16} /> : <InstagramIcon size={16} />}
+                      </span>
+                    </div>
+
+                    <p
                       style={{
-                        position: "absolute",
-                        top: 10,
-                        right: 10,
-                        width: 28,
-                        height: 28,
-                        borderRadius: "50%",
-                        background: "#fff",
-                        boxShadow: "0 2px 8px rgba(11, 42, 74, 0.16)",
-                        display: "grid",
-                        placeItems: "center"
+                        margin: 0,
+                        fontSize: 12.5,
+                        lineHeight: 1.45,
+                        display: "-webkit-box",
+                        WebkitLineClamp: 5,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden"
                       }}
                     >
-                      {isLI ? <LinkedInIcon size={16} /> : <InstagramIcon size={16} />}
-                    </span>
-                  </a>
-                )}
-
-                {/* Author row */}
-                <div style={{ display: "flex", alignItems: "center", gap: 9, padding: "12px 14px 6px" }}>
-                  <span
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: "50%",
-                      background: "var(--itf-tint)",
-                      color: "var(--itf-blue-text)",
-                      fontSize: 10,
-                      fontWeight: 700,
-                      display: "grid",
-                      placeItems: "center",
-                      flexShrink: 0
-                    }}
-                  >
-                    ITF
-                  </span>
-                  <div style={{ flex: 1, minWidth: 0, lineHeight: 1.25 }}>
-                    <b style={{ fontSize: 12, fontWeight: 600, color: "var(--itf-navy)", display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      Ina TechFM
-                    </b>
-                    <span className="itf-muted" style={{ fontSize: 11 }}>
-                      {isLI ? "LinkedIn" : "@inatechfm"}
-                      {p.createdAt ? ` · ${fmtDate(p.createdAt)}` : ""}
-                    </span>
+                      {captionText || titleText}
+                    </p>
+                    <span style={{ fontSize: 12, fontWeight: 600 }}>Read More →</span>
                   </div>
-                  {!p.imageUrl && (
-                    <span style={{ flexShrink: 0 }}>
-                      {isLI ? <LinkedInIcon size={16} /> : <InstagramIcon size={16} />}
-                    </span>
-                  )}
-                </div>
-
-                {/* Caption body */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 5, padding: "4px 14px 12px", flex: 1 }}>
-                  <b style={{ fontWeight: 600, fontSize: 13.5, lineHeight: 1.35, color: "var(--itf-navy)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                    {titleText}
-                  </b>
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: 12.5,
-                      lineHeight: 1.5,
-                      color: "var(--itf-body)",
-                      display: "-webkit-box",
-                      WebkitLineClamp: 3,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden"
-                    }}
-                  >
-                    {captionText}
-                  </p>
-                </div>
-
-                {/* Clean footer bar */}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "9px 14px",
-                    borderTop: "1px solid var(--itf-line-2)",
-                    background: "#FAFBFD"
-                  }}
-                >
-                  <a
-                    href={p.postUrl}
-                    target="_blank"
-                    rel="noopener"
-                    style={{ fontSize: 12, fontWeight: 600, color: accent, textDecoration: "none" }}
-                  >
-                    View on {isLI ? "LinkedIn" : "Instagram"} →
-                  </a>
-                  {canManage && hasLivePosts && (
-                    <button
-                      type="button"
-                      onClick={() => removePost(p.id)}
-                      style={{ border: 0, background: "transparent", color: "var(--itf-alert)", fontSize: 11, cursor: "pointer", padding: 0 }}
-                    >
-                      Delete
-                    </button>
-                  )}
-                </div>
-              </article>
+                </a>
+              </div>
             );
           })}
         </div>
