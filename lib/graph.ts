@@ -11,7 +11,17 @@ import * as sample from "@/data/sample";
 
 export type Source = "graph" | "sample";
 export type Mail = { id: string; from: string; initials: string; subject: string; preview: string; time: string; unread: boolean };
-export type Meeting = { id: string; time: string; subject: string; detail: string; joinUrl?: string; webLink?: string; dayLabel?: string };
+export type Meeting = {
+  id: string;
+  time: string;
+  subject: string;
+  detail: string;
+  joinUrl?: string;
+  webLink?: string;
+  dayLabel?: string;
+  startIso?: string;
+  isAllDay?: boolean;
+};
 export type CalendarInfo = { id: string; name: string; owner?: string; isDefault?: boolean };
 export type Team = { id: string; name: string; description: string; initials: string };
 export type DirectoryPerson = {
@@ -97,6 +107,11 @@ function mapEvent(e: GraphEvent): Meeting {
     month: "short",
     timeZone: "Asia/Kolkata"
   });
+  const startIso = e.isAllDay
+    ? undefined
+    : e.start.dateTime.endsWith("Z") || /[+-]\d{2}:\d{2}$/.test(e.start.dateTime)
+      ? e.start.dateTime
+      : `${e.start.dateTime.slice(0, 19)}+05:30`;
   return {
     id: e.id,
     time: e.isAllDay ? "All day" : e.start.dateTime.slice(11, 16),
@@ -104,7 +119,9 @@ function mapEvent(e: GraphEvent): Meeting {
     detail: e.isAllDay ? place : `${place} · ${mins} min`,
     joinUrl: toTeamsDirectUrl(e.onlineMeeting?.joinUrl),
     webLink: e.webLink,
-    dayLabel
+    dayLabel,
+    startIso,
+    isAllDay: e.isAllDay
   };
 }
 
