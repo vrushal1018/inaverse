@@ -38,25 +38,77 @@ export default function TeamsChatWidget() {
   const activeIdRef = useRef<string | null>(null);
   const desktopAlertsRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const baseTitleRef = useRef<string>("");
+  const openThreadRef = useRef<(chat: ChatSummary) => void>(() => {});
 
   openRef.current = open;
   activeIdRef.current = active?.id ?? null;
   desktopAlertsRef.current = desktopAlerts;
 
-  const showToast = useCallback((chat: ChatSummary) => {
-    setToast(chat);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 6000);
-    if (desktopAlertsRef.current && typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-      try {
-        new Notification(`Teams Chat · ${chat.title}`, {
-          body: "New message — click to view in the Ina portal."
-        });
-      } catch {
-        // Ignore if browser blocks notifications in this context.
-      }
+  // Restore saved desktop notification preference if browser permission is still granted.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    baseTitleRef.current = document.title;
+    const saved = window.localStorage.getItem("itf_chat_desktop_alerts");
+    if (saved === "true" && "Notification" in window && Notification.permission === "granted") {
+      setDesktopAlerts(true);
     }
   }, []);
+
+  // Show unread count in the browser tab title when working in another tab/window.
+  useEffect(() => {
+    if (typeof document === "undefined" || !baseTitleRef.current) return;
+    const count = unreadIds.length;
+    document.title = count > 0 ? `(${count}) ${baseTitleRef.current}` : baseTitleRef.current;
+  }, [unreadIds.length]);
+
+  const playChime = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 660;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.19);
+    } catch {
+      // Ignore autoplay restrictions before user interaction.
+    }
+  }, []);
+
+  const showToast = useCallback(
+    (chat: ChatSummary) => {
+      setToast(chat);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setToast(null), 6000);
+      if (desktopAlertsRef.current && typeof window !== "undefined") {
+        playChime();
+        if ("Notification" in window && Notification.permission === "granted") {
+          try {
+            const n = new Notification(`Ina TechFM · ${chat.title}`, {
+              body: "New Teams message — click to open in the portal.",
+              icon: "/ina-techfm-logo.png",
+              tag: `itf-teams-${chat.id}`
+            });
+            n.onclick = () => {
+              window.focus();
+              n.close();
+              openThreadRef.current(chat);
+            };
+          } catch {
+            // Ignore if browser blocks notifications in this context.
+          }
+        }
+      }
+    },
+    [playChime]
+  );
 
   const fetchChats = useCallback(
     async (showSpinner = false) => {
@@ -107,11 +159,11 @@ export default function TeamsChatWidget() {
     [showToast]
   );
 
-  // Initial background check + poll every 20s while tab is visible so notifications stay inside the portal.
+  // Initial background check + poll every 20s even when tab is hidden/minimized so desktop alerts work outside the portal.
   useEffect(() => {
     fetchChats(false);
     const id = setInterval(() => {
-      if (document.visibilityState === "visible") fetchChats(false);
+      fetchChats(false);
     }, 20000);
     return () => {
       clearInterval(id);
@@ -161,6 +213,7 @@ export default function TeamsChatWidget() {
     if (chat.lastUpdatedDateTime) seenMapRef.current[chat.id] = chat.lastUpdatedDateTime;
     await loadMessages(chat.id, true);
   }
+  openThreadRef.current = openThread;
 
   async function toggleDesktopAlerts() {
     if (typeof window === "undefined" || !("Notification" in window)) {
@@ -169,14 +222,25 @@ export default function TeamsChatWidget() {
     }
     if (desktopAlerts) {
       setDesktopAlerts(false);
+      window.localStorage.setItem("itf_chat_desktop_alerts", "false");
       return;
     }
     const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (perm === "granted") {
       setDesktopAlerts(true);
+      window.localStorage.setItem("itf_chat_desktop_alerts", "true");
       setNote("");
+      try {
+        new Notification("Ina TechFM · Alerts enabled", {
+          body: "You will now receive portal Teams chat alerts even when in another tab.",
+          icon: "/ina-techfm-logo.png",
+          tag: "itf-teams-enabled"
+        });
+      } catch {
+        // Ignore if blocked.
+      }
     } else {
-      setNote("Allow notifications in your browser to receive portal chat alerts.");
+      setNote("Allow notifications in your browser to receive portal chat alerts outside the portal.");
     }
   }
 
