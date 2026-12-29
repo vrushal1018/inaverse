@@ -7,7 +7,16 @@ type ViewFilter = "all" | Platform;
 
 const LINKEDIN_URL = process.env.NEXT_PUBLIC_LINKEDIN_URL || "https://www.linkedin.com/company/ina-techfm/";
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL || "https://www.instagram.com/inatechfm/";
-const SOCIAL_EMBED_URL = process.env.NEXT_PUBLIC_SOCIAL_EMBED_URL || "";
+const RAW_SOCIAL_EMBED_URL = process.env.NEXT_PUBLIC_SOCIAL_EMBED_URL || "";
+
+/** Normalize a Juicer embed-code.js URL into a direct iframe URL if pasted directly. */
+function normalizeEmbedUrl(url: string): string {
+  const m = url.trim().match(/^https?:\/\/(?:www\.)?juicer\.io\/embed\/([^/?#]+)\/embed-code\.js/i);
+  if (m) return `https://www.juicer.io/api/feeds/${m[1]}/iframe`;
+  return url.trim();
+}
+
+const SOCIAL_EMBED_URL = normalizeEmbedUrl(RAW_SOCIAL_EMBED_URL);
 
 const SAMPLE_POSTS: Record<Platform, { id: string; date: string; title: string; text: string; tag: string; likes: string; href: string }[]> = {
   linkedin: [
