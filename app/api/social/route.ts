@@ -7,13 +7,62 @@ import { createSocialPost, listSocialPosts } from "@/lib/store";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  platform: z.enum(["linkedin", "instagram"]),
-  title: z.string().trim().min(2, "Enter a short headline.").max(120),
-  caption: z.string().trim().min(2, "Enter a short caption.").max(600),
-  postUrl: z.string().trim().url("Enter a valid post URL (https://...)."),
+  platform: z.enum(["linkedin", "instagram"]).optional(),
+  postUrl: z.string().trim().url("Paste a valid LinkedIn or Instagram post link (https://...)."),
+  title: z.string().trim().max(120).optional(),
+  caption: z.string().trim().max(600).optional(),
   imageUrl: z.string().trim().url("Image URL must start with https://").optional().or(z.literal("")),
   tag: z.string().trim().max(40).optional()
 });
+
+function decodeHtml(s: string): string {
+  return s
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;|&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function metaContent(html: string, key: string): string | undefined {
+  const re1 = new RegExp(`<meta[^>]+(?:property|name)=["']${key}["'][^>]+content=["']([^"']+)["']`, "i");
+  const m1 = html.match(re1);
+  if (m1?.[1]) return decodeHtml(m1[1]);
+  const re2 = new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${key}["']`, "i");
+  const m2 = html.match(re2);
+  if (m2?.[1]) return decodeHtml(m2[1]);
+  return undefined;
+}
+
+async function fetchLinkPreview(url: string): Promise<{ title?: string; caption?: string; imageUrl?: string }> {
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; InaTechFM-Portal/1.0)",
+        Accept: "text/html,application/xhtml+xml"
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!res.ok) return {};
+    const html = (await res.text()).slice(0, 120_000);
+    const title = metaContent(html, "og:title") || metaContent(html, "twitter:title");
+    const caption = metaContent(html, "og:description") || metaContent(html, "description");
+    const rawImg = metaContent(html, "og:image") || metaContent(html, "twitter:image");
+    const imageUrl = rawImg && /^https?:\/\//i.test(rawImg) ? rawImg : undefined;
+    return {
+      title: title ? title.slice(0, 120) : undefined,
+      caption: caption ? caption.slice(0, 500) : undefined,
+      imageUrl
+    };
+  } catch {
+    return {};
+  }
+}
 
 export async function GET() {
   const s = await getSession();
@@ -32,15 +81,31 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
+
+  const detectedPlatform: "linkedin" | "instagram" =
+    parsed.data.platform ??
+    (/instagram\.com/i.test(parsed.data.postUrl) ? "instagram" : "linkedin");
+
+  const preview =
+    !parsed.data.title || !parsed.data.caption || !parsed.data.imageUrl
+      ? await fetchLinkPreview(parsed.data.postUrl)
+      : {};
+
+  const defaultTitle =
+    detectedPlatform === "instagram" ? "Ina TechFM on Instagram" : "Ina TechFM on LinkedIn";
+  const defaultCaption =
+    detectedPlatform === "instagram"
+      ? "View this post on Ina TechFM’s Instagram page."
+      : "View this update on Ina TechFM’s LinkedIn page.";
+
   const item = await createSocialPost({
-    platform: parsed.data.platform,
-    title: parsed.data.title,
-    caption: parsed.data.caption,
+    platform: detectedPlatform,
+    title: parsed.data.title || preview.title || defaultTitle,
+    caption: parsed.data.caption || preview.caption || defaultCaption,
     postUrl: parsed.data.postUrl,
-    imageUrl: parsed.data.imageUrl || undefined,
+    imageUrl: parsed.data.imageUrl || preview.imageUrl || undefined,
     tag: parsed.data.tag || undefined,
     postedBy: s.user.email
   });
   return NextResponse.json(item, { status: 201 });
 }
-

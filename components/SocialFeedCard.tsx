@@ -95,6 +95,7 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
+  const [formPlatform, setFormPlatform] = useState<Platform>("linkedin");
 
   useEffect(() => {
     fetch("/api/social", { cache: "no-store" })
@@ -122,12 +123,8 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          platform: String(f.get("platform") ?? "linkedin"),
-          title: String(f.get("title") ?? ""),
-          caption: String(f.get("caption") ?? ""),
-          postUrl: String(f.get("postUrl") ?? ""),
-          imageUrl: String(f.get("imageUrl") ?? ""),
-          tag: String(f.get("tag") ?? "")
+          platform: formPlatform,
+          postUrl: String(f.get("postUrl") ?? "")
         })
       });
       const d = (await res.json()) as SocialPost & { error?: string };
@@ -209,7 +206,8 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
           onSubmit={addPost}
           style={{
             display: "flex",
-            flexDirection: "column",
+            flexWrap: "wrap",
+            alignItems: "flex-end",
             gap: 10,
             padding: 14,
             background: "var(--itf-ground)",
@@ -217,37 +215,37 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
             borderLeft: "4px solid var(--itf-navy)"
           }}
         >
-          <div className="itf-grid-auto" style={{ ["--min" as string]: "180px", gap: 10 }}>
-            <label className="itf-field">Platform
-              <select className="itf-input" name="platform" defaultValue="linkedin" style={{ minHeight: 38 }}>
-                <option value="linkedin">LinkedIn</option>
-                <option value="instagram">Instagram</option>
-              </select>
-            </label>
-            <label className="itf-field">Tag (optional)
-              <input className="itf-input" name="tag" placeholder="e.g. #LifeAtIna, Engineering" style={{ minHeight: 38 }} />
-            </label>
-          </div>
-          <label className="itf-field">Headline
-            <input className="itf-input" name="title" placeholder="Short title for the card" required minLength={2} maxLength={120} style={{ minHeight: 38 }} />
+          <label className="itf-field" style={{ flex: "0 0 150px" }}>Platform
+            <select
+              className="itf-input"
+              name="platform"
+              value={formPlatform}
+              onChange={(e) => setFormPlatform(e.target.value as Platform)}
+              style={{ minHeight: 38 }}
+            >
+              <option value="linkedin">LinkedIn</option>
+              <option value="instagram">Instagram</option>
+            </select>
           </label>
-          <label className="itf-field">Caption
-            <textarea className="itf-input" name="caption" rows={2} placeholder="Paste the post caption or summary" required minLength={2} maxLength={600} style={{ paddingTop: 8, paddingBottom: 8 }} />
+          <label className="itf-field" style={{ flex: "1 1 260px" }}>Post link
+            <input
+              className="itf-input"
+              type="url"
+              name="postUrl"
+              placeholder="Paste LinkedIn or Instagram post link…"
+              required
+              style={{ minHeight: 38 }}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (/instagram\.com/i.test(v)) setFormPlatform("instagram");
+                else if (/linkedin\.com/i.test(v)) setFormPlatform("linkedin");
+              }}
+            />
           </label>
-          <div className="itf-grid-auto" style={{ ["--min" as string]: "220px", gap: 10 }}>
-            <label className="itf-field">Post link (LinkedIn / Instagram URL)
-              <input className="itf-input" type="url" name="postUrl" placeholder="https://www.linkedin.com/posts/..." required style={{ minHeight: 38 }} />
-            </label>
-            <label className="itf-field">Image URL (optional)
-              <input className="itf-input" type="url" name="imageUrl" placeholder="https://..." style={{ minHeight: 38 }} />
-            </label>
-          </div>
-          {err && <p role="alert" style={{ margin: 0, color: "var(--itf-alert)", fontSize: 13 }}>{err}</p>}
-          <div>
-            <button type="submit" className="itf-btn" style={{ minHeight: 38 }} disabled={busy}>
-              {busy ? "Publishing…" : "Publish post"}
-            </button>
-          </div>
+          <button type="submit" className="itf-btn" style={{ minHeight: 38 }} disabled={busy}>
+            {busy ? "Adding…" : "Publish post"}
+          </button>
+          {err && <p role="alert" style={{ margin: 0, width: "100%", color: "var(--itf-alert)", fontSize: 13 }}>{err}</p>}
         </form>
       )}
 
