@@ -274,7 +274,7 @@ model ItTicket {
 }
 
 model SocialPost {
-  id        String   @id @default(cuid())
+  id        String          @id @default(cuid())
   platform  String                        // "linkedin" | "instagram"
   title     String
   caption   String
@@ -282,5 +282,26 @@ model SocialPost {
   imageUrl  String?
   tag       String?
   postedBy  String
-  createdAt DateTime @default(now())
+  createdAt DateTime        @default(now())
+  likes     SocialLike[]
+  comments  SocialComment[]
+}
+
+model SocialLike {
+  id        String     @id @default(cuid())
+  postId    String
+  post      SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userEmail String
+  createdAt DateTime   @default(now())
+  @@unique([postId, userEmail])
+}
+
+model SocialComment {
+  id          String     @id @default(cuid())
+  postId      String
+  post        SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorEmail String
+  authorName  String
+  text        String
+  createdAt   DateTime   @default(now())
 }

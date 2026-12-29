@@ -74,7 +74,7 @@ async function fetchLinkPreview(url: string): Promise<{ title?: string; caption?
 export async function GET() {
   const s = await getSession();
   if (!s) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  const items = await listSocialPosts();
+  const items = await listSocialPosts(s.user.email);
   return NextResponse.json({ items });
 }
 

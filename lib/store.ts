@@ -148,6 +148,14 @@ export type ItTicketItem = {
   updatedAt: string;
 };
 
+export type SocialCommentItem = {
+  id: string;
+  authorEmail: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+};
+
 export type SocialPostItem = {
   id: string;
   platform: "linkedin" | "instagram";
@@ -158,6 +166,9 @@ export type SocialPostItem = {
   tag?: string;
   postedBy: string;
   createdAt: string;
+  likeCount: number;
+  likedByMe: boolean;
+  comments: SocialCommentItem[];
 };
 
 type DB = {
@@ -177,6 +188,8 @@ type DB = {
   documentShares: Map<string, DocumentShareRecord>;
   itTickets: ItTicketItem[];
   socialPosts: SocialPostItem[];
+  socialLikes: Map<string, Set<string>>;
+  socialComments: Map<string, SocialCommentItem[]>;
 };
 
 const SEEDED_POLICIES: Omit<PolicyItem, "ackedAt">[] = [
@@ -221,7 +234,9 @@ const db: DB =
     dailyReports: new Map(),
     documentShares: new Map(),
     itTickets: [],
-    socialPosts: []
+    socialPosts: [],
+    socialLikes: new Map(),
+    socialComments: new Map()
   });
 
 async function ensureEmployee(prisma: PrismaClient, email: string, name?: string) {
@@ -1500,10 +1515,17 @@ export async function updateItTicket(
   return item;
 }
 
-export async function listSocialPosts(): Promise<SocialPostItem[]> {
+export async function listSocialPosts(currentUserEmail?: string): Promise<SocialPostItem[]> {
   const prisma = getPrisma();
   if (prisma) {
-    const rows = await prisma.socialPost.findMany({ orderBy: { createdAt: "desc" }, take: 24 });
+    const rows = await prisma.socialPost.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 24,
+      include: {
+        likes: { select: { userEmail: true } },
+        comments: { orderBy: { createdAt: "asc" } }
+      }
+    });
     return rows.map((r) => ({
       id: r.id,
       platform: r.platform === "instagram" ? "instagram" : "linkedin",
@@ -1513,10 +1535,27 @@ export async function listSocialPosts(): Promise<SocialPostItem[]> {
       imageUrl: r.imageUrl ?? undefined,
       tag: r.tag ?? undefined,
       postedBy: r.postedBy,
-      createdAt: r.createdAt.toISOString()
+      createdAt: r.createdAt.toISOString(),
+      likeCount: r.likes.length,
+      likedByMe: Boolean(currentUserEmail && r.likes.some((l) => l.userEmail === currentUserEmail)),
+      comments: r.comments.map((c) => ({
+        id: c.id,
+        authorEmail: c.authorEmail,
+        authorName: c.authorName,
+        text: c.text,
+        createdAt: c.createdAt.toISOString()
+      }))
     }));
   }
-  return [...db.socialPosts];
+  return db.socialPosts.map((p) => {
+    const likes = db.socialLikes.get(p.id) ?? new Set<string>();
+    return {
+      ...p,
+      likeCount: likes.size,
+      likedByMe: Boolean(currentUserEmail && likes.has(currentUserEmail)),
+      comments: [...(db.socialComments.get(p.id) ?? [])]
+    };
+  });
 }
 
 export async function createSocialPost(input: {
@@ -1551,7 +1590,10 @@ export async function createSocialPost(input: {
       imageUrl: row.imageUrl ?? undefined,
       tag: row.tag ?? undefined,
       postedBy: row.postedBy,
-      createdAt: row.createdAt.toISOString()
+      createdAt: row.createdAt.toISOString(),
+      likeCount: 0,
+      likedByMe: false,
+      comments: []
     };
   }
   const item: SocialPostItem = {
@@ -1559,10 +1601,83 @@ export async function createSocialPost(input: {
     ...input,
     imageUrl: input.imageUrl || undefined,
     tag: input.tag || undefined,
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
+    likeCount: 0,
+    likedByMe: false,
+    comments: []
   };
   db.socialPosts.unshift(item);
   await audit(input.postedBy, "social_post.created", item.id);
+  return item;
+}
+
+export async function toggleSocialLike(
+  postId: string,
+  userEmail: string
+): Promise<{ likeCount: number; likedByMe: boolean } | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const post = await prisma.socialPost.findUnique({ where: { id: postId } });
+    if (!post) return null;
+    const existing = await prisma.socialLike.findUnique({
+      where: { postId_userEmail: { postId, userEmail } }
+    });
+    if (existing) {
+      await prisma.socialLike.delete({ where: { id: existing.id } });
+    } else {
+      await prisma.socialLike.create({ data: { postId, userEmail } });
+    }
+    const likeCount = await prisma.socialLike.count({ where: { postId } });
+    return { likeCount, likedByMe: !existing };
+  }
+  const exists = db.socialPosts.some((p) => p.id === postId);
+  if (!exists) return null;
+  const set = db.socialLikes.get(postId) ?? new Set<string>();
+  let likedByMe = false;
+  if (set.has(userEmail)) {
+    set.delete(userEmail);
+    likedByMe = false;
+  } else {
+    set.add(userEmail);
+    likedByMe = true;
+  }
+  db.socialLikes.set(postId, set);
+  return { likeCount: set.size, likedByMe };
+}
+
+export async function addSocialComment(
+  postId: string,
+  authorEmail: string,
+  authorName: string,
+  text: string
+): Promise<SocialCommentItem | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const post = await prisma.socialPost.findUnique({ where: { id: postId } });
+    if (!post) return null;
+    const row = await prisma.socialComment.create({
+      data: { postId, authorEmail, authorName, text }
+    });
+    return {
+      id: row.id,
+      authorEmail: row.authorEmail,
+      authorName: row.authorName,
+      text: row.text,
+      createdAt: row.createdAt.toISOString()
+    };
+  }
+  const exists = db.socialPosts.some((p) => p.id === postId);
+  if (!exists) return null;
+  const item: SocialCommentItem = {
+    id: crypto.randomUUID(),
+    authorEmail,
+    authorName,
+    text,
+    createdAt: new Date().toISOString()
+  };
+  const list = db.socialComments.get(postId) ?? [];
+  list.push(item);
+  db.socialComments.set(postId, list);
   return item;
 }
 

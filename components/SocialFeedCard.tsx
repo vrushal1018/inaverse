@@ -5,6 +5,14 @@ import { PhaseTag, SampleTag } from "./Brand";
 type Platform = "linkedin" | "instagram";
 type ViewFilter = "all" | Platform;
 
+type SocialComment = {
+  id: string;
+  authorEmail: string;
+  authorName: string;
+  text: string;
+  createdAt: string;
+};
+
 type SocialPost = {
   id: string;
   platform: Platform;
@@ -15,6 +23,9 @@ type SocialPost = {
   tag?: string;
   postedBy?: string;
   createdAt?: string;
+  likeCount?: number;
+  likedByMe?: boolean;
+  comments?: SocialComment[];
 };
 
 const LINKEDIN_URL = process.env.NEXT_PUBLIC_LINKEDIN_URL || "https://www.linkedin.com/company/ina-techfm/";
@@ -111,6 +122,9 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
   const [ok, setOk] = useState("");
   const [formPlatform, setFormPlatform] = useState<Platform>("linkedin");
   const [imageData, setImageData] = useState<string>("");
+  const [openCommentsId, setOpenCommentsId] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [commentBusy, setCommentBusy] = useState(false);
 
   function handleImageFile(file?: File) {
     if (!file) {
@@ -189,6 +203,39 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
     const res = await fetch(`/api/social/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) {
       setPosts((prev) => prev.filter((p) => p.id !== id));
+      if (openCommentsId === id) setOpenCommentsId(null);
+    }
+  }
+
+  async function toggleLike(id: string) {
+    if (!hasLivePosts) return;
+    const res = await fetch(`/api/social/${encodeURIComponent(id)}/like`, { method: "POST" });
+    if (!res.ok) return;
+    const d = (await res.json()) as { likeCount: number; likedByMe: boolean };
+    setPosts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, likeCount: d.likeCount, likedByMe: d.likedByMe } : p))
+    );
+  }
+
+  async function submitComment(e: React.FormEvent, postId: string) {
+    e.preventDefault();
+    const text = commentDraft.trim();
+    if (!text) return;
+    setCommentBusy(true);
+    try {
+      const res = await fetch(`/api/social/${encodeURIComponent(postId)}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+      });
+      if (!res.ok) return;
+      const c = (await res.json()) as SocialComment;
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, comments: [...(p.comments ?? []), c] } : p))
+      );
+      setCommentDraft("");
+    } finally {
+      setCommentBusy(false);
     }
   }
 
@@ -387,11 +434,127 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
                     <span style={{ fontSize: 12, fontWeight: 600 }}>Read More →</span>
                   </div>
                 </a>
+                {hasLivePosts && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      padding: "7px 10px",
+                      marginTop: 4,
+                      background: "#fff",
+                      border: "1px solid var(--itf-line)",
+                      borderRadius: 6,
+                      fontSize: 12
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleLike(p.id)}
+                      aria-pressed={Boolean(p.likedByMe)}
+                      style={{
+                        border: 0,
+                        background: "transparent",
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontWeight: 600,
+                        fontSize: 12,
+                        color: p.likedByMe ? "#DD2A7B" : "var(--itf-navy)",
+                        padding: 0
+                      }}
+                    >
+                      <span>{p.likedByMe ? "♥" : "♡"}</span>
+                      <span>{p.likeCount ?? 0}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setOpenCommentsId((cur) => (cur === p.id ? null : p.id)); setCommentDraft(""); }}
+                      style={{
+                        border: 0,
+                        background: "transparent",
+                        cursor: "pointer",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontWeight: 500,
+                        fontSize: 12,
+                        color: openCommentsId === p.id ? "var(--itf-blue-text)" : "var(--itf-muted)",
+                        padding: 0
+                      }}
+                    >
+                      <span>💬</span>
+                      <span>{(p.comments ?? []).length}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
+
+      {openCommentsId && (() => {
+        const post = posts.find((x) => x.id === openCommentsId);
+        if (!post) return null;
+        const comments = post.comments ?? [];
+        return (
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 10,
+              padding: 14,
+              background: "var(--itf-ground)",
+              border: "1px solid var(--itf-line)",
+              borderLeft: "4px solid var(--itf-blue)"
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <b style={{ fontSize: 13, fontWeight: 600, color: "var(--itf-navy)" }}>
+                Comments · {cleanTitle(post.title).slice(0, 48)}
+              </b>
+              <button
+                type="button"
+                onClick={() => setOpenCommentsId(null)}
+                aria-label="Close comments"
+                style={{ border: 0, background: "transparent", fontSize: 16, cursor: "pointer", color: "var(--itf-muted)" }}
+              >
+                ×
+              </button>
+            </div>
+            {comments.length === 0 ? (
+              <p className="itf-muted" style={{ margin: 0, fontSize: 12 }}>No comments yet. Be the first to comment!</p>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 200, overflowY: "auto" }}>
+                {comments.map((c) => (
+                  <div key={c.id} style={{ padding: "8px 10px", background: "#fff", border: "1px solid var(--itf-line-2)", fontSize: 12.5 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 2 }}>
+                      <b style={{ fontWeight: 600, color: "var(--itf-navy)" }}>{c.authorName}</b>
+                      <span className="itf-muted" style={{ fontSize: 10.5 }}>{fmtDate(c.createdAt)}</span>
+                    </div>
+                    <div style={{ color: "var(--itf-body)" }}>{c.text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form onSubmit={(e) => submitComment(e, post.id)} style={{ display: "flex", gap: 8 }}>
+              <input
+                className="itf-input"
+                value={commentDraft}
+                onChange={(e) => setCommentDraft(e.target.value)}
+                placeholder="Write a comment…"
+                maxLength={500}
+                style={{ minHeight: 36, fontSize: 13 }}
+              />
+              <button type="submit" className="itf-btn" style={{ minHeight: 36, padding: "0 14px", fontSize: 13 }} disabled={commentBusy}>
+                {commentBusy ? "…" : "Post"}
+              </button>
+            </form>
+          </div>
+        );
+      })()}
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", paddingTop: 4 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
