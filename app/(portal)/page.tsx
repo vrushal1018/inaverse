@@ -3,6 +3,7 @@ import Header from "@/components/Header";
 import Approvals from "@/components/Approvals";
 import PunchButton from "@/components/PunchButton";
 import CopilotBox from "@/components/CopilotBox";
+import SocialFeedCard from "@/components/SocialFeedCard";
 import { Dot, PhaseTag, SampleTag } from "@/components/Brand";
 import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
 import { getSession } from "@/lib/session";
@@ -213,6 +214,9 @@ function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts,
               </div>))}
             <p className="itf-muted" style={{ margin: 0 }}>Self-review 1–10 Jan · manager review by 20 Jan · feeds Employee of the Month and the annual appraisal.</p>
           </section>
+
+          {/* Social media: Ina TechFM LinkedIn & Instagram (fills space beside Samachar) */}
+          <SocialFeedCard />
         </div>
 
         <aside className="itf-cols__side">
