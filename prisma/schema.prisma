@@ -256,3 +256,19 @@ model DocumentShare {
   revokedAt     DateTime?
   createdAt     DateTime  @default(now())
 }
+
+model ItTicket {
+  id             String   @id @default(cuid())
+  ticketNo       String   @unique
+  category       String
+  priority       String   @default("Medium")
+  subject        String
+  description    String
+  location       String?
+  status         String   @default("open")   // open | in_progress | resolved | closed
+  requesterEmail String
+  requesterName  String
+  resolutionNote String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}

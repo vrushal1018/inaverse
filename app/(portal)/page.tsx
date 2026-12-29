@@ -64,7 +64,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
             <PunchButton initial={punch} />
             <Link href="/leave" className="itf-btn itf-btn--ghost">Apply leave</Link>
             <Link href="/tools/m365" className="itf-btn itf-btn--ghost">M365 Studio</Link>
-            <a href="#" className="itf-btn itf-btn--ghost">Raise IT ticket</a>
+            <Link href="/it-helpdesk" className="itf-btn itf-btn--ghost">Raise IT ticket</Link>
           </div>
         </section>
 

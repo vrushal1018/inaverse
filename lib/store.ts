@@ -129,6 +129,25 @@ export type DocumentShareRecord = {
   createdAt: string;
 };
 
+export type ItTicketStatus = "open" | "in_progress" | "resolved" | "closed";
+export type ItTicketPriority = "Low" | "Medium" | "High" | "Urgent";
+
+export type ItTicketItem = {
+  id: string;
+  ticketNo: string;
+  category: string;
+  priority: ItTicketPriority;
+  subject: string;
+  description: string;
+  location?: string;
+  status: ItTicketStatus;
+  requesterEmail: string;
+  requesterName: string;
+  resolutionNote?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 type DB = {
   approvals: Approval[];
   punches: Map<string, PunchSession[]>;
@@ -144,6 +163,7 @@ type DB = {
   rateLimits: Map<string, number[]>;
   dailyReports: Map<string, DailyReportData>;
   documentShares: Map<string, DocumentShareRecord>;
+  itTickets: ItTicketItem[];
 };
 
 const SEEDED_POLICIES: Omit<PolicyItem, "ackedAt">[] = [
@@ -186,7 +206,8 @@ const db: DB =
     proposals: new Map(),
     rateLimits: new Map(),
     dailyReports: new Map(),
-    documentShares: new Map()
+    documentShares: new Map(),
+    itTickets: []
   });
 
 async function ensureEmployee(prisma: PrismaClient, email: string, name?: string) {
@@ -1319,4 +1340,148 @@ export async function revokeDocumentShare(token: string, who: string, isAdmin = 
   existing.revokedAt = new Date().toISOString();
   await audit(who, "document.share_revoked", token);
   return existing;
+}
+
+function nextTicketNo(): string {
+  const year = new Date().getFullYear();
+  const key = `IT-${year}`;
+  const n = (db.seq[key] ?? db.itTickets.length) + 1;
+  db.seq[key] = n;
+  return `${key}-${String(n).padStart(4, "0")}`;
+}
+
+export async function createItTicket(input: {
+  category: string;
+  priority: ItTicketPriority;
+  subject: string;
+  description: string;
+  location?: string;
+  requesterEmail: string;
+  requesterName: string;
+}): Promise<ItTicketItem> {
+  const prisma = getPrisma();
+  const year = new Date().getFullYear();
+  if (prisma) {
+    const count = await prisma.itTicket.count();
+    const ticketNo = `IT-${year}-${String(count + 1).padStart(4, "0")}`;
+    const row = await prisma.itTicket.create({
+      data: {
+        ticketNo,
+        category: input.category,
+        priority: input.priority,
+        subject: input.subject,
+        description: input.description,
+        location: input.location || null,
+        requesterEmail: input.requesterEmail,
+        requesterName: input.requesterName
+      }
+    });
+    await audit(input.requesterEmail, "it_ticket.created", row.ticketNo);
+    return {
+      id: row.id,
+      ticketNo: row.ticketNo,
+      category: row.category,
+      priority: row.priority as ItTicketPriority,
+      subject: row.subject,
+      description: row.description,
+      location: row.location ?? undefined,
+      status: row.status as ItTicketStatus,
+      requesterEmail: row.requesterEmail,
+      requesterName: row.requesterName,
+      resolutionNote: row.resolutionNote ?? undefined,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString()
+    };
+  }
+
+  const now = new Date().toISOString();
+  const item: ItTicketItem = {
+    id: crypto.randomUUID(),
+    ticketNo: nextTicketNo(),
+    category: input.category,
+    priority: input.priority,
+    subject: input.subject,
+    description: input.description,
+    location: input.location || undefined,
+    status: "open",
+    requesterEmail: input.requesterEmail,
+    requesterName: input.requesterName,
+    createdAt: now,
+    updatedAt: now
+  };
+  db.itTickets.unshift(item);
+  await audit(input.requesterEmail, "it_ticket.created", item.ticketNo);
+  return item;
+}
+
+export async function listItTickets(requesterEmail: string, includeAll = false): Promise<ItTicketItem[]> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const rows = await prisma.itTicket.findMany({
+      where: includeAll ? undefined : { requesterEmail },
+      orderBy: { createdAt: "desc" },
+      take: 100
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      ticketNo: row.ticketNo,
+      category: row.category,
+      priority: row.priority as ItTicketPriority,
+      subject: row.subject,
+      description: row.description,
+      location: row.location ?? undefined,
+      status: row.status as ItTicketStatus,
+      requesterEmail: row.requesterEmail,
+      requesterName: row.requesterName,
+      resolutionNote: row.resolutionNote ?? undefined,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString()
+    }));
+  }
+  return includeAll
+    ? [...db.itTickets]
+    : db.itTickets.filter((t) => t.requesterEmail === requesterEmail);
+}
+
+export async function updateItTicket(
+  id: string,
+  status: ItTicketStatus,
+  who: string,
+  resolutionNote?: string
+): Promise<ItTicketItem | null> {
+  const prisma = getPrisma();
+  if (prisma) {
+    const existing = await prisma.itTicket.findUnique({ where: { id } });
+    if (!existing) return null;
+    const row = await prisma.itTicket.update({
+      where: { id },
+      data: {
+        status,
+        resolutionNote: resolutionNote !== undefined ? resolutionNote : existing.resolutionNote
+      }
+    });
+    await audit(who, `it_ticket.${status}`, row.ticketNo);
+    return {
+      id: row.id,
+      ticketNo: row.ticketNo,
+      category: row.category,
+      priority: row.priority as ItTicketPriority,
+      subject: row.subject,
+      description: row.description,
+      location: row.location ?? undefined,
+      status: row.status as ItTicketStatus,
+      requesterEmail: row.requesterEmail,
+      requesterName: row.requesterName,
+      resolutionNote: row.resolutionNote ?? undefined,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString()
+    };
+  }
+  const item = db.itTickets.find((t) => t.id === id);
+  if (!item) return null;
+  item.status = status;
+  if (resolutionNote !== undefined) item.resolutionNote = resolutionNote;
+  item.updatedAt = new Date().toISOString();
+  await audit(who, `it_ticket.${status}`, item.ticketNo);
+  return item;
 }

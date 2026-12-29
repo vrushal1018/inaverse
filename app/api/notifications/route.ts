@@ -4,6 +4,7 @@ import { can } from "@/lib/roles";
 import { getInbox, getTeamsAnnouncements } from "@/lib/graph";
 import {
   listAnnouncements,
+  listItTickets,
   listLeaveRequests,
   listPendingApprovals,
   listPolicies
@@ -39,17 +40,32 @@ export async function GET() {
   if (!s) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
 
   const canApprove = can(s.user.roles, "manager", "hr", "finance", "admin");
+  const isAdmin = can(s.user.roles, "admin");
 
-  const [approvals, policies, leaveRequests, portalAnnouncements, teamsAnnouncements, inbox] = await Promise.all([
+  const [approvals, policies, leaveRequests, portalAnnouncements, teamsAnnouncements, inbox, itTickets] = await Promise.all([
     canApprove ? listPendingApprovals().catch(() => []) : Promise.resolve([]),
     listPolicies(s.user.email).catch(() => []),
     listLeaveRequests(s.user.email).catch(() => []),
     listAnnouncements().catch(() => []),
     getTeamsAnnouncements().catch(() => null),
-    getInbox().catch(() => null)
+    getInbox().catch(() => null),
+    isAdmin ? listItTickets(s.user.email, true).catch(() => []) : Promise.resolve([])
   ]);
 
   const items: PortalNotification[] = [];
+
+  // 0. Open IT tickets (for Portal Admins)
+  for (const t of itTickets.filter((x) => x.status === "open").slice(0, 4)) {
+    items.push({
+      id: `it-${t.id}`,
+      kind: "APPROVAL",
+      title: `IT ticket ${t.ticketNo}: ${t.subject}`,
+      detail: `${t.category} · ${t.priority} · from ${t.requesterName}`,
+      time: fmtTime(t.createdAt),
+      href: "/it-helpdesk",
+      tone: t.priority === "Urgent" || t.priority === "High" ? "alert" : "info"
+    });
+  }
 
   // 1. Pending approvals (for managers, HR, finance, admins)
   for (const a of approvals.slice(0, 5)) {
