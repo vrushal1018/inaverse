@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PhaseTag, SampleTag } from "./Brand";
 
 type Platform = "linkedin" | "instagram";
+type ViewFilter = "all" | Platform;
 
 const LINKEDIN_URL = process.env.NEXT_PUBLIC_LINKEDIN_URL || "https://www.linkedin.com/company/ina-techfm/";
 const INSTAGRAM_URL = process.env.NEXT_PUBLIC_INSTAGRAM_URL || "https://www.instagram.com/inatechfm/";
@@ -97,54 +98,27 @@ function InstagramIcon({ size = 16 }: { size?: number }) {
 }
 
 export default function SocialFeedCard() {
-  const [platform, setPlatform] = useState<Platform>("linkedin");
+  const [filter, setFilter] = useState<ViewFilter>("all");
   const isLiveEmbed = Boolean(SOCIAL_EMBED_URL);
-  const posts = SAMPLE_POSTS[platform];
-  const pageUrl = platform === "linkedin" ? LINKEDIN_URL : INSTAGRAM_URL;
+  const showLinkedIn = filter === "all" || filter === "linkedin";
+  const showInstagram = filter === "all" || filter === "instagram";
 
-  return (
-    <section className="itf-card" aria-label="Ina TechFM LinkedIn and Instagram posts" style={{ borderTop: "3px solid var(--itf-blue)" }}>
-      <div className="itf-card-head" style={{ gap: 12 }}>
-        <div>
-          <p className="itf-eyebrow">Social media</p>
-          <h2 className="itf-card-title">
-            Ina TechFM on <b>{platform === "linkedin" ? "LinkedIn" : "Instagram"}</b>
-            <PhaseTag n={2} />
-            <SampleTag show={!isLiveEmbed} />
-          </h2>
+  const renderPostGrid = (platform: Platform) => {
+    const posts = SAMPLE_POSTS[platform];
+    const isLI = platform === "linkedin";
+    const accent = isLI ? "#0A66C2" : "#DD2A7B";
+    const pageUrl = isLI ? LINKEDIN_URL : INSTAGRAM_URL;
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 13, fontWeight: 600, color: accent }}>
+            {isLI ? <LinkedInIcon size={16} /> : <InstagramIcon size={16} />}
+            {isLI ? "Latest on LinkedIn" : "Latest on Instagram"}
+          </span>
+          <a href={pageUrl} target="_blank" rel="noopener" style={{ fontSize: 12, fontWeight: 500, color: "var(--itf-blue-text)" }}>
+            Follow {isLI ? "LinkedIn" : "Instagram"} →
+          </a>
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className={`itf-btn ${platform === "linkedin" ? "" : "itf-btn--ghost"}`}
-            style={{ minHeight: 34, padding: "0 12px", fontSize: 13, gap: 6 }}
-            aria-pressed={platform === "linkedin"}
-            onClick={() => setPlatform("linkedin")}
-          >
-            <LinkedInIcon size={14} /> LinkedIn
-          </button>
-          <button
-            type="button"
-            className={`itf-btn ${platform === "instagram" ? "" : "itf-btn--ghost"}`}
-            style={{ minHeight: 34, padding: "0 12px", fontSize: 13, gap: 6 }}
-            aria-pressed={platform === "instagram"}
-            onClick={() => setPlatform("instagram")}
-          >
-            <InstagramIcon size={14} /> Instagram
-          </button>
-        </div>
-      </div>
-
-      {isLiveEmbed ? (
-        <div style={{ width: "100%", border: "1px solid var(--itf-line)", background: "#fff", overflow: "hidden" }}>
-          <iframe
-            src={SOCIAL_EMBED_URL}
-            title="Ina TechFM Social Feed"
-            style={{ width: "100%", height: 340, border: 0, display: "block" }}
-            loading="lazy"
-          />
-        </div>
-      ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
           {posts.map((p) => (
             <a
@@ -159,40 +133,95 @@ export default function SocialFeedCard() {
                 padding: 14,
                 background: "var(--itf-ground)",
                 border: "1px solid var(--itf-line)",
+                borderTop: `2px solid ${accent}`,
                 textDecoration: "none",
                 color: "var(--itf-navy)"
               }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: platform === "linkedin" ? "#0A66C2" : "#DD2A7B" }}>
-                  {platform === "linkedin" ? <LinkedInIcon size={13} /> : <InstagramIcon size={13} />}
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 600, color: accent }}>
+                  {isLI ? <LinkedInIcon size={13} /> : <InstagramIcon size={13} />}
                   {p.tag}
                 </span>
                 <span className="itf-muted" style={{ fontSize: 11 }}>{p.date}</span>
               </div>
               <b style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.35 }}>{p.title}</b>
               <span style={{ fontSize: 13, lineHeight: 1.5, color: "var(--itf-body)", flex: 1 }}>{p.text}</span>
-              <span className="itf-muted" style={{ fontSize: 11, paddingTop: 4, borderTop: "1px solid var(--itf-line-2)" }}>
+              <span className="itf-muted" style={{ fontSize: 11, paddingTop: 6, borderTop: "1px solid var(--itf-line-2)" }}>
                 {p.likes} · Open post →
               </span>
             </a>
           ))}
         </div>
+      </div>
+    );
+  };
+
+  return (
+    <section className="itf-card" aria-label="Ina TechFM LinkedIn and Instagram posts" style={{ borderTop: "3px solid var(--itf-blue)" }}>
+      <div className="itf-card-head" style={{ gap: 12 }}>
+        <div>
+          <p className="itf-eyebrow">Social media</p>
+          <h2 className="itf-card-title">
+            Ina TechFM <b>LinkedIn &amp; Instagram</b>
+            <PhaseTag n={2} />
+            <SampleTag show={!isLiveEmbed} />
+          </h2>
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className={`itf-btn ${filter === "all" ? "" : "itf-btn--ghost"}`}
+            style={{ minHeight: 34, padding: "0 12px", fontSize: 13 }}
+            aria-pressed={filter === "all"}
+            onClick={() => setFilter("all")}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            className={`itf-btn ${filter === "linkedin" ? "" : "itf-btn--ghost"}`}
+            style={{ minHeight: 34, padding: "0 12px", fontSize: 13, gap: 6 }}
+            aria-pressed={filter === "linkedin"}
+            onClick={() => setFilter("linkedin")}
+          >
+            <LinkedInIcon size={14} /> LinkedIn
+          </button>
+          <button
+            type="button"
+            className={`itf-btn ${filter === "instagram" ? "" : "itf-btn--ghost"}`}
+            style={{ minHeight: 34, padding: "0 12px", fontSize: 13, gap: 6 }}
+            aria-pressed={filter === "instagram"}
+            onClick={() => setFilter("instagram")}
+          >
+            <InstagramIcon size={14} /> Instagram
+          </button>
+        </div>
+      </div>
+
+      {isLiveEmbed ? (
+        <div style={{ width: "100%", border: "1px solid var(--itf-line)", background: "#fff", overflow: "hidden" }}>
+          <iframe
+            src={SOCIAL_EMBED_URL}
+            title="Ina TechFM Social Feed"
+            style={{ width: "100%", height: 520, border: 0, display: "block" }}
+            loading="lazy"
+          />
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+          {showLinkedIn && renderPostGrid("linkedin")}
+          {showInstagram && renderPostGrid("instagram")}
+        </div>
       )}
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", paddingTop: 4 }}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <a href={pageUrl} target="_blank" rel="noopener" className="itf-btn" style={{ minHeight: 38, fontSize: 13 }}>
-            Visit Ina TechFM {platform === "linkedin" ? "LinkedIn" : "Instagram"}
+          <a href={LINKEDIN_URL} target="_blank" rel="noopener" className="itf-btn" style={{ minHeight: 38, fontSize: 13 }}>
+            Visit LinkedIn
           </a>
-          <a
-            href={platform === "linkedin" ? INSTAGRAM_URL : LINKEDIN_URL}
-            target="_blank"
-            rel="noopener"
-            className="itf-btn itf-btn--ghost"
-            style={{ minHeight: 38, fontSize: 13 }}
-          >
-            Also on {platform === "linkedin" ? "Instagram" : "LinkedIn"}
+          <a href={INSTAGRAM_URL} target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, fontSize: 13 }}>
+            Visit Instagram
           </a>
         </div>
         {!isLiveEmbed && (
