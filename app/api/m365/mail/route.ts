@@ -19,30 +19,103 @@ const Body = z.object({
     .optional()
 });
 
-function buildBrandedHtml(brand: "ITF" | "ISW", subject: string, bodyText: string, senderName: string) {
+function escHtml(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function buildBrandedHtml(brand: "ITF" | "ISW", subject: string, bodyText: string, senderName: string, senderEmail: string) {
   const accent = "#2495D3";
+  const blueText = "#1A6FA3";
   const navy = "#0B2A4A";
   const bg = brand === "ISW" ? "#F4F2EE" : "#F3F6F9";
   const subline = brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
-  const escapedBody = bodyText
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\n/g, "<br/>");
+  const escapedSubject = escHtml(subject);
+  const escapedBody = escHtml(bodyText).replace(/\n/g, "<br/>");
+  const logoUrl = `${process.env.NEXTAUTH_URL || "https://inaverse.vercel.app"}/ina-techfm-logo.png`;
+  const dateLabel = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-  return `
-  <div style="background:${bg};padding:24px;font-family:Poppins,Arial,sans-serif;color:${navy};">
-    <div style="max-width:640px;margin:0 auto;background:#ffffff;border-top:4px solid ${accent};padding:28px;">
-      <div style="font-size:18px;font-weight:700;color:#1A6FA3;margin-bottom:4px;">Ina <span style="font-weight:300;">TechFM</span></div>
-      <div style="font-size:12px;color:#4F6275;margin-bottom:20px;">${subline}</div>
-      <h2 style="margin:0 0 14px;font-size:20px;font-weight:600;color:${navy};">${subject.replace(/</g, "&lt;")}</h2>
-      <div style="font-size:14px;line-height:1.65;color:#3E5266;">${escapedBody}</div>
-      <hr style="border:0;border-top:1px solid #E6ECF2;margin:24px 0 14px;" />
-      <div style="font-size:12px;color:#4F6275;">
-        Sent by <b>${senderName}</b> · ${COMPANY.legalName} · ${COMPANY.web}
-      </div>
-    </div>
-  </div>`;
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>${escapedSubject}</title></head>
+<body style="margin:0;padding:0;background:${bg};font-family:Poppins,Calibri,Arial,sans-serif;color:${navy};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${bg};padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FFFFFF;border:1px solid #DCE4EC;border-top:4px solid ${accent};">
+          <!-- Header with official logo -->
+          <tr>
+            <td style="padding:18px 28px;border-bottom:1px solid #E6ECF2;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>
+                    <img src="${escHtml(logoUrl)}" alt="Ina TechFM" height="36" style="height:36px;width:auto;display:block;border:0;" />
+                  </td>
+                  <td align="right" style="font-size:12px;color:#4F6275;">
+                    <a href="https://${escHtml(COMPANY.web)}" style="color:${blueText};text-decoration:none;">${escHtml(COMPANY.web)}</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Proposal-style hero band -->
+          <tr>
+            <td style="background:${bg};padding:24px 28px;border-bottom:1px solid #E6ECF2;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td valign="top">
+                    <div style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:${blueText};font-weight:600;margin-bottom:6px;">
+                      ${escHtml(subline)}
+                    </div>
+                    <h2 style="margin:0 0 8px;font-size:21px;font-weight:700;line-height:1.25;color:${navy};">${escapedSubject}</h2>
+                    <div style="font-size:12px;color:#4F6275;">
+                      From <b style="color:${navy};">${escHtml(senderName)}</b> &nbsp;·&nbsp; ${escHtml(dateLabel)}
+                    </div>
+                  </td>
+                  <td valign="middle" align="right" style="width:165px;padding-left:12px;">
+                    <div style="display:inline-block;background:${navy};color:#FFFFFF;font-size:9px;font-weight:600;padding:6px 10px;letter-spacing:0.04em;text-align:center;">
+                      ${escHtml(COMPANY.badge)}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Email message body -->
+          <tr>
+            <td style="padding:28px;font-size:14px;line-height:1.7;color:#3E5266;">
+              ${escapedBody}
+              <div style="margin-top:24px;padding-top:14px;border-top:1px solid #E6ECF2;font-size:13px;color:${navy};">
+                Warm regards,<br/>
+                <b>${escHtml(senderName)}</b><br/>
+                <span style="font-size:12px;color:#4F6275;">${escHtml(senderEmail)} · ${escHtml(COMPANY.legalName)}</span>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Signature blue tagline band -->
+          <tr>
+            <td style="background:${blueText};color:#FFFFFF;padding:14px 28px;font-size:12px;text-align:center;">
+              Empowering people, <b>enriching assets.</b>
+            </td>
+          </tr>
+
+          <!-- Dark navy footer -->
+          <tr>
+            <td style="background:${navy};color:#D3DEE9;padding:16px 28px;font-size:11px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td><b style="color:#FFFFFF;">${escHtml(COMPANY.legalName)}</b></td>
+                  <td align="right">${escHtml(COMPANY.web)}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body></html>`;
 }
 
 export async function POST(req: Request) {
@@ -53,7 +126,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
 
   const { brand, to, cc, subject, body, attachment } = parsed.data;
-  const html = buildBrandedHtml(brand, subject, body, s.user.name || s.user.email);
+  const html = buildBrandedHtml(brand, subject, body, s.user.name || s.user.email, s.user.email);
 
   if (MOCK) {
     await audit(s.user.email, "m365.mail_drafted", to);
