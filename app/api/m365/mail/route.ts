@@ -1,22 +1,8 @@
 import { NextResponse } from "next/server";
-import { readFileSync } from "fs";
-import path from "path";
 import { z } from "zod";
 import { getSession, getGraphToken } from "@/lib/session";
 import { audit } from "@/lib/store";
 import { COMPANY, ISW_BRAND, MOCK } from "@/lib/config";
-
-let cachedLogoBase64: string | null = null;
-function getLogoBase64(): string | null {
-  if (cachedLogoBase64 !== null) return cachedLogoBase64 || null;
-  try {
-    cachedLogoBase64 = readFileSync(path.join(process.cwd(), "public", "ina-techfm-logo.png")).toString("base64");
-    return cachedLogoBase64;
-  } catch {
-    cachedLogoBase64 = "";
-    return null;
-  }
-}
 
 const Body = z.object({
   brand: z.enum(["ITF", "ISW"]).default("ITF"),
@@ -42,8 +28,7 @@ function buildBrandedHtml(
   subject: string,
   bodyText: string,
   senderName: string,
-  senderEmail: string,
-  useInlineLogo = false
+  senderEmail: string
 ) {
   const accent = "#2495D3";
   const blueText = "#1A6FA3";
@@ -52,9 +37,7 @@ function buildBrandedHtml(
   const subline = brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
   const escapedSubject = escHtml(subject);
   const escapedBody = escHtml(bodyText).replace(/\n/g, "<br/>");
-  const logoSrc = useInlineLogo
-    ? "cid:itf-logo"
-    : `${process.env.NEXTAUTH_URL || "https://inaverse.vercel.app"}/ina-techfm-logo.png`;
+  const logoSrc = `${process.env.NEXTAUTH_URL || "https://inaverse.vercel.app"}/ina-techfm-logo.png`;
   const dateLabel = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
   return `<!DOCTYPE html>
@@ -149,20 +132,9 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
 
   const { brand, to, cc, subject, body, attachment } = parsed.data;
-  const logoBase64 = getLogoBase64();
-  const html = buildBrandedHtml(brand, subject, body, s.user.name || s.user.email, s.user.email, Boolean(logoBase64));
+  const html = buildBrandedHtml(brand, subject, body, s.user.name || s.user.email, s.user.email);
 
   const mailAttachments: Record<string, unknown>[] = [];
-  if (logoBase64) {
-    mailAttachments.push({
-      "@odata.type": "#microsoft.graph.fileAttachment",
-      name: "ina-techfm-logo.png",
-      contentType: "image/png",
-      contentBytes: logoBase64,
-      isInline: true,
-      contentId: "itf-logo"
-    });
-  }
   if (attachment) {
     mailAttachments.push({
       "@odata.type": "#microsoft.graph.fileAttachment",
