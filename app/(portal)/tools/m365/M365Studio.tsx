@@ -224,6 +224,63 @@ export default function M365Studio({
     }
   }
 
+  async function downloadOnLetterhead(item: DriveFile) {
+    setShareBusy(true);
+    setShareErr("");
+    setShareResult(null);
+    try {
+      const res = await fetch("/api/m365/letterhead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId: item.id, fileName: item.name, brand, mode: "download" })
+      });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        setShareErr(d.error || "Could not convert file on letterhead.");
+        return;
+      }
+      const blob = await res.blob();
+      const disp = res.headers.get("content-disposition") ?? "";
+      const match = disp.match(/filename="([^"]+)"/i);
+      const outName = match?.[1] || `${item.name.replace(/\.(docx|xlsx)$/i, "")}-ina.${item.name.toLowerCase().endsWith(".xlsx") ? "xls" : "doc"}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = outName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setShareErr("Network error while converting file.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function attachOnLetterhead(item: DriveFile) {
+    setShareBusy(true);
+    setShareErr("");
+    setShareResult(null);
+    try {
+      const res = await fetch("/api/m365/letterhead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId: item.id, fileName: item.name, brand, mode: "attachment" })
+      });
+      const d = (await res.json()) as { fileName?: string; contentType?: string; contentBase64?: string; title?: string; error?: string };
+      if (!res.ok || !d.fileName || !d.contentBase64 || !d.contentType) {
+        setShareErr(d.error || "Could not prepare letterhead attachment.");
+        return;
+      }
+      setAttachment({ name: d.fileName, contentType: d.contentType, contentBase64: d.contentBase64 });
+      setSubject((prev) => prev || d.title || item.name);
+      setTool("mail");
+    } catch {
+      setShareErr("Network error while preparing attachment.");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
   async function importOneDriveToInaFormat(item: DriveFile) {
     setShareBusy(true);
     setShareErr("");
@@ -841,15 +898,26 @@ export default function M365Studio({
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                     {canImport && (
-                      <button
-                        type="button"
-                        className="itf-btn"
-                        style={{ minHeight: 36 }}
-                        disabled={shareBusy}
-                        onClick={() => importOneDriveToInaFormat(f)}
-                      >
-                        Share in Ina Format
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="itf-btn"
+                          style={{ minHeight: 36 }}
+                          disabled={shareBusy}
+                          onClick={() => downloadOnLetterhead(f)}
+                        >
+                          {f.name.toLowerCase().endsWith(".xlsx") ? "Download .xls (Letterhead)" : "Download .doc (Letterhead)"}
+                        </button>
+                        <button
+                          type="button"
+                          className="itf-btn itf-btn--ghost"
+                          style={{ minHeight: 36 }}
+                          disabled={shareBusy}
+                          onClick={() => attachOnLetterhead(f)}
+                        >
+                          Attach &amp; Mail
+                        </button>
+                      </>
                     )}
                     {f.webUrl && <a href={f.webUrl} target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 36 }}>Open</a>}
                   </div>
