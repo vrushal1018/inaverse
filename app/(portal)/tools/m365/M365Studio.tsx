@@ -242,7 +242,7 @@ export default function M365Studio({
       const blob = await res.blob();
       const disp = res.headers.get("content-disposition") ?? "";
       const match = disp.match(/filename="([^"]+)"/i);
-      const outName = match?.[1] || `${item.name.replace(/\.(docx|xlsx)$/i, "")}-ina.${item.name.toLowerCase().endsWith(".xlsx") ? "xls" : "docx"}`;
+      const outName = match?.[1] || `${item.name.replace(/\.(docx|xlsx)$/i, "")}-ina.pdf`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -906,7 +906,7 @@ export default function M365Studio({
                           disabled={shareBusy}
                           onClick={() => downloadOnLetterhead(f)}
                         >
-                          {f.name.toLowerCase().endsWith(".xlsx") ? "Download .xls (Letterhead)" : "Download .docx (Letterhead)"}
+                          Download PDF (Letterhead)
                         </button>
                         <button
                           type="button"
