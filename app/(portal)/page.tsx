@@ -4,6 +4,7 @@ import Approvals from "@/components/Approvals";
 import PunchButton from "@/components/PunchButton";
 import CopilotBox from "@/components/CopilotBox";
 import SocialFeedCard from "@/components/SocialFeedCard";
+import SamacharCard from "@/components/SamacharCard";
 import { Dot, PhaseTag, SampleTag } from "@/components/Brand";
 import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
 import { getSession } from "@/lib/session";
@@ -248,13 +249,7 @@ function ItfTab({ inbox, today, teams, approvals, announcements, copilotPrompts,
           </section>
 
           {/* 4. Samachar */}
-          <section className="itf-card" aria-label="Samachar newsletter">
-            <p className="itf-eyebrow">Newsletter</p>
-            <h2 className="itf-card-title"><b>Samachar</b> · November 2026<PhaseTag n={1} /></h2>
-            {/* PHASE 1: cover image + PDF link from the SharePoint "Samachar" library, newest file first */}
-            <div style={{ width: "100%", aspectRatio: "210 / 297", maxHeight: 280, background: "var(--itf-tint)", display: "grid", placeItems: "center", fontSize: 13, color: "var(--itf-blue-text)" }}>Samachar cover, A4</div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><a href="#" className="itf-btn" style={{ minHeight: 40 }}>Read this edition</a><a href="#" className="itf-btn itf-btn--ghost" style={{ minHeight: 40 }}>Share a story</a></div>
-          </section>
+          <SamacharCard canManage={canManageSocial} />
         </aside>
       </div>
 

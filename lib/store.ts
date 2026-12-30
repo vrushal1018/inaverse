@@ -158,7 +158,7 @@ export type SocialCommentItem = {
 
 export type SocialPostItem = {
   id: string;
-  platform: "linkedin" | "instagram";
+  platform: "linkedin" | "instagram" | "samachar";
   title: string;
   caption: string;
   postUrl: string;
@@ -1533,7 +1533,7 @@ export async function listSocialPosts(currentUserEmail?: string): Promise<Social
     });
     return rows.map((r) => ({
       id: r.id,
-      platform: r.platform === "instagram" ? "instagram" : "linkedin",
+      platform: r.platform === "instagram" ? "instagram" : r.platform === "samachar" ? "samachar" : "linkedin",
       title: r.title,
       caption: r.caption,
       postUrl: r.postUrl,
@@ -1564,7 +1564,7 @@ export async function listSocialPosts(currentUserEmail?: string): Promise<Social
 }
 
 export async function createSocialPost(input: {
-  platform: "linkedin" | "instagram";
+  platform: "linkedin" | "instagram" | "samachar";
   title: string;
   caption: string;
   postUrl: string;
@@ -1588,7 +1588,7 @@ export async function createSocialPost(input: {
     await audit(input.postedBy, "social_post.created", row.id);
     return {
       id: row.id,
-      platform: row.platform === "instagram" ? "instagram" : "linkedin",
+      platform: row.platform === "instagram" ? "instagram" : row.platform === "samachar" ? "samachar" : "linkedin",
       title: row.title,
       caption: row.caption,
       postUrl: row.postUrl,

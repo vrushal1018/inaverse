@@ -7,8 +7,8 @@ import { createSocialPost, listSocialPosts } from "@/lib/store";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  platform: z.enum(["linkedin", "instagram"]).optional(),
-  postUrl: z.string().trim().url("Paste a valid LinkedIn or Instagram post link (https://...)."),
+  platform: z.enum(["linkedin", "instagram", "samachar"]).optional(),
+  postUrl: z.string().trim().url("Paste a valid link (https://...)."),
   title: z.string().trim().max(120).optional(),
   caption: z.string().trim().max(600).optional(),
   imageUrl: z
@@ -89,21 +89,27 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
   }
 
-  const detectedPlatform: "linkedin" | "instagram" =
+  const detectedPlatform: "linkedin" | "instagram" | "samachar" =
     parsed.data.platform ??
     (/instagram\.com/i.test(parsed.data.postUrl) ? "instagram" : "linkedin");
 
   const preview =
-    !parsed.data.title || !parsed.data.caption || !parsed.data.imageUrl
+    detectedPlatform !== "samachar" && (!parsed.data.title || !parsed.data.caption || !parsed.data.imageUrl)
       ? await fetchLinkPreview(parsed.data.postUrl)
       : {};
 
   const defaultTitle =
-    detectedPlatform === "instagram" ? "Ina TechFM on Instagram" : "Ina TechFM on LinkedIn";
+    detectedPlatform === "samachar"
+      ? "Latest Samachar Edition"
+      : detectedPlatform === "instagram"
+        ? "Ina TechFM on Instagram"
+        : "Ina TechFM on LinkedIn";
   const defaultCaption =
-    detectedPlatform === "instagram"
-      ? "View this post on Ina TechFM’s Instagram page."
-      : "View this update on Ina TechFM’s LinkedIn page.";
+    detectedPlatform === "samachar"
+      ? "Company newsletter edition."
+      : detectedPlatform === "instagram"
+        ? "View this post on Ina TechFM’s Instagram page."
+        : "View this update on Ina TechFM’s LinkedIn page.";
 
   const item = await createSocialPost({
     platform: detectedPlatform,

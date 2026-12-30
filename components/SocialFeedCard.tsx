@@ -141,7 +141,8 @@ export default function SocialFeedCard({ canManage = false }: { canManage?: bool
     fetch("/api/social", { cache: "no-store" })
       .then((r) => r.json())
       .then((d: { items?: SocialPost[] }) => {
-        setPosts(Array.isArray(d.items) ? d.items : []);
+        const items = Array.isArray(d.items) ? d.items : [];
+        setPosts(items.filter((x) => x.platform === "linkedin" || x.platform === "instagram"));
       })
       .catch(() => setPosts([]))
       .finally(() => setLoaded(true));
