@@ -11,5 +11,5 @@ export default withAuth({
  *  client proposal links (/p/...), and document share links (/share/...) which
  *  enforce link/authenticated/private access on the server. */
 export const config = {
-  matcher: ["/((?!login|p/|share/|api/auth|api/proposals|api/shares|_next|favicon\\.ico|manifest\\.json|ina-techfm-logo\\.png|templates|teams/).*)"]
+  matcher: ["/((?!login|p/|share/|api/auth|api/proposals|api/shares|_next|favicon\\.ico|manifest\\.json|ina-techfm-logo\\.png|ina-spaceworks-logo\\.png|ina-i-watermark\\.png|templates|teams/).*)"]
 };

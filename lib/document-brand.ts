@@ -55,9 +55,14 @@ const LETTERHEAD = {
   subline: "An interior vertical of Ina TechFM"
 };
 
+function publicBaseUrl(): string {
+  return (process.env.NEXTAUTH_URL || "https://inaverse.vercel.app").replace(/\/$/, "");
+}
+
 /**
- * Clean official Ina letterhead for Word (.doc) downloads — no "About us" block,
- * no share link, no extra filler. Just header, your exact content, and footer.
+ * Exact A4 letterhead replicated from Ina_SpaceWorks_letterhead.html
+ * (794px × 1123px, Poppins, #2494d4 accent bar, #d5d5d5 rules, bottom-right i watermark).
+ * No share link, no "About us" block, no extra filler.
  */
 export function buildWordDocumentHtml(opts: {
   title: string;
@@ -73,80 +78,66 @@ export function buildWordDocumentHtml(opts: {
     opts.format === "html"
       ? sanitizeDocHtml(opts.body)
       : escHtml(opts.body).replace(/\n/g, "<br/>");
+  const baseUrl = publicBaseUrl();
+  const logoUrl = isIsw ? `${baseUrl}/ina-spaceworks-logo.png` : `${baseUrl}/ina-techfm-logo.png`;
+  const logoAlt = isIsw ? "Ina SpaceWorks" : "Ina TechFM";
+  const watermarkUrl = `${baseUrl}/ina-i-watermark.png`;
   const contactEmail = isIsw ? LETTERHEAD.email : opts.authorEmail || LETTERHEAD.email;
   const contactWeb = isIsw ? LETTERHEAD.web : COMPANY.web;
 
-  const brandBlock = isIsw
-    ? `<div style="line-height:1.05;">
-        <div style="font-size:24px;font-weight:700;color:#2495D3;letter-spacing:-0.02em;">ina</div>
-        <div style="font-size:19px;color:#1C2430;letter-spacing:0.06em;">space <b style="font-weight:700;">works</b></div>
-      </div>`
-    : `<div style="line-height:1.05;">
-        <div style="font-size:24px;font-weight:700;color:#2495D3;letter-spacing:-0.02em;">ina</div>
-        <div style="font-size:13px;font-weight:700;color:#1A6FA3;letter-spacing:0.18em;">TECH FM</div>
-      </div>`;
-
-  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+  return `<!DOCTYPE html>
+<html lang="en" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="utf-8">
 <title>${escHtml(opts.title)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
-  @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
-  body { font-family: Poppins, Calibri, Arial, sans-serif; color: #1C2430; margin: 0; padding: 0; background: #FFFFFF; }
-  p { margin: 0 0 10px 0; line-height: 1.65; }
-  table.doc-content-table { border-collapse: collapse; width: 100%; }
-  table.doc-content-table th, table.doc-content-table td { border: 1px solid #DCE4EC; padding: 6px 8px; }
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0; background: #ffffff; color: #1a1a1a; font-family: 'Poppins', sans-serif; }
+  .lh-page { width: 794px; min-height: 1123px; position: relative; overflow: hidden; background: #ffffff; color: #1a1a1a; font-family: 'Poppins', sans-serif; margin: 0 auto; }
+  .lh-body { padding: 160px 64px 136px 64px; font-size: 12.5px; line-height: 1.75; color: #1a1a1a; position: relative; z-index: 1; }
+  .lh-body p { margin: 0 0 10px 0; }
+  .lh-body h1, .lh-body h2, .lh-body h3 { color: #1a1a1a; margin: 16px 0 8px; }
+  .lh-body table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  .lh-body th, .lh-body td { border: 1px solid #d5d5d5; padding: 6px 8px; font-size: 12px; }
+  @media print { body { background: #ffffff; } .lh-page { margin: 0; width: 100%; min-height: 100vh; } }
 </style>
 </head>
-<body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#1C2430;margin:0;padding:24px 36px;background:#FFFFFF;">
-  <!-- Letterhead Header -->
-  <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-    <tr>
-      <td valign="middle" style="padding-bottom:14px;">${brandBlock}</td>
-      <td valign="middle" align="right" style="padding-bottom:14px;font-size:11px;line-height:1.6;color:#3E4C59;">
-        <b style="color:#0B2A4A;font-size:12px;">${escHtml(LETTERHEAD.phone)}</b><br/>
-        ${escHtml(contactEmail)}<br/>
-        ${escHtml(contactWeb)}
-      </td>
-    </tr>
-  </table>
+<body>
+<div class="lh-page" data-canvas-width="794" data-canvas-height="1123" data-document-role="page" data-label="A4 letterhead">
+  <img src="${logoUrl}" alt="${escHtml(logoAlt)}" style="position:absolute;left:64px;top:48px;width:184px;height:auto;">
+  <div style="position:absolute;right:64px;top:52px;text-align:right;font-size:11px;line-height:18px;color:#4d4d4d;">
+    <div style="font-weight:600;color:#1a1a1a;">${escHtml(LETTERHEAD.phone)}</div>
+    <div>${escHtml(contactEmail)}</div>
+    <div>${escHtml(contactWeb)}</div>
+  </div>
+  <div style="position:absolute;left:64px;right:64px;top:132px;height:1px;background:#d5d5d5;"></div>
+  <div style="position:absolute;left:64px;top:131px;width:56px;height:3px;background:#2494d4;"></div>
 
-  <!-- Signature Short Blue Accent Bar + Thin Full-Width Line -->
-  <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:28px;">
-    <tr>
-      <td style="width:72px;height:4px;background:#2495D3;font-size:1px;line-height:1px;">&nbsp;</td>
-      <td style="height:1px;border-bottom:1px solid #CBD5E1;font-size:1px;line-height:1px;">&nbsp;</td>
-    </tr>
-  </table>
-
-  <!-- Main Document Body (pure white letterhead canvas) -->
-  <div style="min-height:660px;font-size:13px;line-height:1.7;color:#1C2430;">
+  <div class="lh-body">
     ${htmlBody}
   </div>
 
-  <!-- Letterhead Footer -->
-  <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:42px;">
-    <tr>
-      <td style="padding-bottom:8px;font-size:11px;letter-spacing:0.06em;color:#64748B;">
-        design <b style="color:#0B2A4A;">works</b> &nbsp;&nbsp;&nbsp;&nbsp;
-        build <b style="color:#0B2A4A;">works</b> &nbsp;&nbsp;&nbsp;&nbsp;
-        manage <b style="color:#0B2A4A;">works</b> &nbsp;&nbsp;&nbsp;&nbsp;
-        care <b style="color:#0B2A4A;">works</b>
-      </td>
-    </tr>
-    <tr>
-      <td style="border-top:1px solid #CBD5E1;padding-top:10px;font-size:10px;line-height:1.6;color:#475569;">
-        ${escHtml(LETTERHEAD.address)}<br/>
-        <b style="color:#0B2A4A;">${escHtml(isIsw ? LETTERHEAD.subline : COMPANY.legalName)}</b>
-      </td>
-    </tr>
-  </table>
-</body></html>`;
+  <img src="${watermarkUrl}" alt="" style="position:absolute;right:0;bottom:0;width:88px;height:auto;pointer-events:none;">
+  <div style="position:absolute;left:64px;right:150px;bottom:40px;">
+    <div style="display:flex;gap:28px;font-size:13px;font-weight:300;color:#6b6b6b;padding-bottom:12px;border-bottom:1px solid #d5d5d5;">
+      <span><span style="letter-spacing:3px;">design</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+      <span><span style="letter-spacing:3px;">build</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+      <span><span style="letter-spacing:3px;">manage</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+      <span><span style="letter-spacing:3px;">care</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+    </div>
+    <div style="margin-top:10px;font-size:10.5px;line-height:17px;color:#4d4d4d;">${escHtml(LETTERHEAD.address)}<br><b style="font-weight:600;color:#1a1a1a;">${escHtml(isIsw ? LETTERHEAD.subline : COMPANY.legalName)}</b></div>
+  </div>
+</div>
+</body>
+</html>`;
 }
 
 /**
- * Clean official Ina letterhead for Excel (.xls) downloads — same minimal
- * header, formatted spreadsheet tables, and footer.
+ * Exact A4 letterhead replicated from Ina_SpaceWorks_letterhead.html for Excel (.xls) exports.
  */
 export function buildExcelWorkbookHtml(opts: {
   title: string;
@@ -158,6 +149,10 @@ export function buildExcelWorkbookHtml(opts: {
   authorName: string;
 }) {
   const isIsw = opts.brand === "ISW";
+  const baseUrl = publicBaseUrl();
+  const logoUrl = isIsw ? `${baseUrl}/ina-spaceworks-logo.png` : `${baseUrl}/ina-techfm-logo.png`;
+  const logoAlt = isIsw ? "Ina SpaceWorks" : "Ina TechFM";
+  const watermarkUrl = `${baseUrl}/ina-i-watermark.png`;
   const contactWeb = isIsw ? LETTERHEAD.web : COMPANY.web;
 
   const sections =
@@ -167,16 +162,16 @@ export function buildExcelWorkbookHtml(opts: {
             const header = sheet.rows[0] ?? [];
             const body = sheet.rows.slice(1);
             const ths = header
-              .map((c) => `<th style="padding:8px;text-align:left;background:#0B2A4A;color:#FFFFFF;font-weight:600;border:1px solid #0B2A4A;">${escHtml(c)}</th>`)
+              .map((c) => `<th style="padding:7px 8px;text-align:left;background:#1a1a1a;color:#ffffff;font-weight:600;border:1px solid #d5d5d5;font-size:11px;">${escHtml(c)}</th>`)
               .join("");
             const trs = body
               .map(
                 (r) =>
-                  `<tr>${header.map((_, ci) => `<td style="border:1px solid #DCE4EC;padding:6px 8px;color:#1C2430;">${escHtml(r[ci] ?? "")}</td>`).join("")}</tr>`
+                  `<tr>${header.map((_, ci) => `<td style="border:1px solid #d5d5d5;padding:6px 8px;color:#1a1a1a;font-size:11px;">${escHtml(r[ci] ?? "")}</td>`).join("")}</tr>`
               )
               .join("");
-            return `<table width="100%" style="margin-bottom:22px;border-collapse:collapse;">
-              <tr><td colspan="${Math.max(header.length, 1)}" style="font-size:13px;font-weight:700;color:#2495D3;padding:6px 0;">${escHtml(sheet.name)}</td></tr>
+            return `<table width="100%" style="margin-bottom:20px;border-collapse:collapse;">
+              <tr><td colspan="${Math.max(header.length, 1)}" style="font-size:12px;font-weight:600;color:#2494d4;padding:6px 0;">${escHtml(sheet.name)}</td></tr>
               <tr>${ths}</tr>
               ${trs}
             </table>`;
@@ -190,61 +185,74 @@ export function buildExcelWorkbookHtml(opts: {
             const trs = sheet.rows
               .map(
                 (r, i) => `<tr>
-                  <td style="border:1px solid #DCE4EC;padding:6px 8px;">${i + 1}</td>
-                  <td style="border:1px solid #DCE4EC;padding:6px 8px;">${escHtml(r.item)}</td>
-                  <td style="border:1px solid #DCE4EC;padding:6px 8px;">${escHtml(r.unit)}</td>
-                  <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${Number(r.qty) || 0}</td>
-                  <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${Number(r.rate) || 0}</td>
-                  <td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;font-weight:600;">${(Number(r.qty) || 0) * (Number(r.rate) || 0)}</td>
+                  <td style="border:1px solid #d5d5d5;padding:6px 8px;font-size:11px;">${i + 1}</td>
+                  <td style="border:1px solid #d5d5d5;padding:6px 8px;font-size:11px;">${escHtml(r.item)}</td>
+                  <td style="border:1px solid #d5d5d5;padding:6px 8px;font-size:11px;">${escHtml(r.unit)}</td>
+                  <td style="border:1px solid #d5d5d5;padding:6px 8px;text-align:right;font-size:11px;">${Number(r.qty) || 0}</td>
+                  <td style="border:1px solid #d5d5d5;padding:6px 8px;text-align:right;font-size:11px;">${Number(r.rate) || 0}</td>
+                  <td style="border:1px solid #d5d5d5;padding:6px 8px;text-align:right;font-weight:600;font-size:11px;">${(Number(r.qty) || 0) * (Number(r.rate) || 0)}</td>
                 </tr>`
               )
               .join("");
-            return `<table width="100%" style="margin-bottom:22px;border-collapse:collapse;">
-              <tr><td colspan="6" style="font-size:13px;font-weight:700;color:#2495D3;padding:6px 0;">${escHtml(sheet.name)}</td></tr>
-              <tr style="background:#0B2A4A;color:#FFFFFF;font-weight:600;">
-                <th style="padding:8px;text-align:left;">#</th>
-                <th style="padding:8px;text-align:left;">Item / Role</th>
-                <th style="padding:8px;text-align:left;">Unit / Shift</th>
-                <th style="padding:8px;text-align:right;">Qty</th>
-                <th style="padding:8px;text-align:right;">Rate (INR)</th>
-                <th style="padding:8px;text-align:right;">Amount (INR)</th>
+            return `<table width="100%" style="margin-bottom:20px;border-collapse:collapse;">
+              <tr><td colspan="6" style="font-size:12px;font-weight:600;color:#2494d4;padding:6px 0;">${escHtml(sheet.name)}</td></tr>
+              <tr style="background:#1a1a1a;color:#ffffff;font-weight:600;font-size:11px;">
+                <th style="padding:7px 8px;text-align:left;">#</th>
+                <th style="padding:7px 8px;text-align:left;">Item / Role</th>
+                <th style="padding:7px 8px;text-align:left;">Unit / Shift</th>
+                <th style="padding:7px 8px;text-align:right;">Qty</th>
+                <th style="padding:7px 8px;text-align:right;">Rate (INR)</th>
+                <th style="padding:7px 8px;text-align:right;">Amount (INR)</th>
               </tr>
               ${trs}
-              <tr><td colspan="5" style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;font-weight:600;">Subtotal</td><td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;font-weight:600;">${subtotal}</td></tr>
-              <tr><td colspan="5" style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">GST (${opts.gstPct}%)</td><td style="border:1px solid #DCE4EC;padding:6px 8px;text-align:right;">${gstAmt}</td></tr>
-              <tr style="background:#E3F0FA;font-weight:700;"><td colspan="5" style="border:1px solid #DCE4EC;padding:8px;text-align:right;">Grand Total (INR)</td><td style="border:1px solid #DCE4EC;padding:8px;text-align:right;">${grandTotal}</td></tr>
+              <tr><td colspan="5" style="border:1px solid #d5d5d5;padding:6px 8px;text-align:right;font-weight:600;font-size:11px;">Subtotal</td><td style="border:1px solid #d5d5d5;padding:6px 8px;text-align:right;font-weight:600;font-size:11px;">${subtotal}</td></tr>
+              <tr><td colspan="5" style="border:1px solid #d5d5d5;padding:6px 8px;text-align:right;font-size:11px;">GST (${opts.gstPct}%)</td><td style="border:1px solid #d5d5d5;padding:6px 8px;text-align:right;font-size:11px;">${gstAmt}</td></tr>
+              <tr style="background:#edf6fc;font-weight:600;font-size:11px;"><td colspan="5" style="border:1px solid #d5d5d5;padding:7px 8px;text-align:right;">Grand Total (INR)</td><td style="border:1px solid #d5d5d5;padding:7px 8px;text-align:right;">${grandTotal}</td></tr>
             </table>`;
           })
           .join("");
 
   return `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${escHtml(opts.title)}</title></head>
-<body style="font-family:Poppins,Calibri,Arial,sans-serif;color:#1C2430;background:#FFFFFF;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-    <tr>
-      <td style="font-size:18px;font-weight:700;color:#2495D3;padding-bottom:8px;">
-        ina <span style="font-size:13px;color:#1C2430;letter-spacing:0.08em;">${isIsw ? "space works" : "TECH FM"}</span>
-      </td>
-      <td align="right" style="font-size:10px;color:#475569;padding-bottom:8px;">
-        ${escHtml(LETTERHEAD.phone)} · ${escHtml(LETTERHEAD.email)} · ${escHtml(contactWeb)}
-      </td>
-    </tr>
-    <tr>
-      <td style="border-top:3px solid #2495D3;width:80px;height:4px;">&nbsp;</td>
-      <td style="border-top:1px solid #CBD5E1;height:4px;">&nbsp;</td>
-    </tr>
-  </table>
-  <div style="margin:12px 0 16px;font-size:16px;font-weight:700;color:#0B2A4A;">${escHtml(opts.title)}</div>
-  ${sections}
-  <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-top:20px;">
-    <tr>
-      <td style="padding-bottom:6px;font-size:10px;color:#64748B;">design <b>works</b> &nbsp;&nbsp; build <b>works</b> &nbsp;&nbsp; manage <b>works</b> &nbsp;&nbsp; care <b>works</b></td>
-    </tr>
-    <tr>
-      <td style="border-top:1px solid #CBD5E1;padding-top:6px;font-size:10px;color:#475569;">
-        ${escHtml(LETTERHEAD.address)} — <b>${escHtml(isIsw ? LETTERHEAD.subline : COMPANY.legalName)}</b>
-      </td>
-    </tr>
-  </table>
-</body></html>`;
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${escHtml(opts.title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0; background: #ffffff; color: #1a1a1a; font-family: 'Poppins', sans-serif; }
+  .lh-page { width: 794px; min-height: 1123px; position: relative; overflow: hidden; background: #ffffff; color: #1a1a1a; font-family: 'Poppins', sans-serif; margin: 0 auto; }
+  .lh-body { padding: 156px 64px 136px 64px; position: relative; z-index: 1; }
+</style>
+</head>
+<body>
+<div class="lh-page" data-canvas-width="794" data-canvas-height="1123" data-document-role="page" data-label="A4 letterhead">
+  <img src="${logoUrl}" alt="${escHtml(logoAlt)}" style="position:absolute;left:64px;top:48px;width:184px;height:auto;">
+  <div style="position:absolute;right:64px;top:52px;text-align:right;font-size:11px;line-height:18px;color:#4d4d4d;">
+    <div style="font-weight:600;color:#1a1a1a;">${escHtml(LETTERHEAD.phone)}</div>
+    <div>${escHtml(LETTERHEAD.email)}</div>
+    <div>${escHtml(contactWeb)}</div>
+  </div>
+  <div style="position:absolute;left:64px;right:64px;top:132px;height:1px;background:#d5d5d5;"></div>
+  <div style="position:absolute;left:64px;top:131px;width:56px;height:3px;background:#2494d4;"></div>
+
+  <div class="lh-body">
+    <div style="font-size:15px;font-weight:600;color:#1a1a1a;margin:0 0 14px;">${escHtml(opts.title)}</div>
+    ${sections}
+  </div>
+
+  <img src="${watermarkUrl}" alt="" style="position:absolute;right:0;bottom:0;width:88px;height:auto;pointer-events:none;">
+  <div style="position:absolute;left:64px;right:150px;bottom:40px;">
+    <div style="display:flex;gap:28px;font-size:13px;font-weight:300;color:#6b6b6b;padding-bottom:12px;border-bottom:1px solid #d5d5d5;">
+      <span><span style="letter-spacing:3px;">design</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+      <span><span style="letter-spacing:3px;">build</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+      <span><span style="letter-spacing:3px;">manage</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+      <span><span style="letter-spacing:3px;">care</span><b style="font-weight:600;color:#1a1a1a;">works</b></span>
+    </div>
+    <div style="margin-top:10px;font-size:10.5px;line-height:17px;color:#4d4d4d;">${escHtml(LETTERHEAD.address)}<br><b style="font-weight:600;color:#1a1a1a;">${escHtml(isIsw ? LETTERHEAD.subline : COMPANY.legalName)}</b></div>
+  </div>
+</div>
+</body>
+</html>`;
 }
