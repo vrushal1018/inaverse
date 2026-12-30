@@ -8,7 +8,13 @@ export const dynamic = "force-dynamic";
 
 const Body = z.object({
   platform: z.enum(["linkedin", "instagram", "samachar"]).optional(),
-  postUrl: z.string().trim().url("Paste a valid link (https://...)."),
+  postUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) => /^https?:\/\//i.test(v) || /^data:application\/pdf;base64,/i.test(v),
+      "Paste a valid link (https://...) or upload a PDF file."
+    ),
   title: z.string().trim().max(120).optional(),
   caption: z.string().trim().max(600).optional(),
   imageUrl: z

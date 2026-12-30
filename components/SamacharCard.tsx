@@ -20,6 +20,8 @@ export default function SamacharCard({ canManage = false }: { canManage?: boolea
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [coverData, setCoverData] = useState("");
+  const [pdfData, setPdfData] = useState("");
+  const [pdfName, setPdfName] = useState("");
 
   useEffect(() => {
     fetch("/api/social", { cache: "no-store" })
@@ -33,6 +35,34 @@ export default function SamacharCard({ canManage = false }: { canManage?: boolea
   }, []);
 
   const latest = editions[0];
+  const readHref = latest
+    ? /^data:application\/pdf;base64,/i.test(latest.postUrl)
+      ? `/api/social/${encodeURIComponent(latest.id)}/file`
+      : latest.postUrl
+    : "#";
+
+  function handlePdfFile(file?: File) {
+    setErr("");
+    if (!file) {
+      setPdfData("");
+      setPdfName("");
+      return;
+    }
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setErr("Choose a valid .pdf file.");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setErr("PDF is larger than 3 MB. Upload it to SharePoint / OneDrive and paste the link above instead.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPdfData(String(reader.result || ""));
+      setPdfName(file.name);
+    };
+    reader.readAsDataURL(file);
+  }
 
   function handleCoverFile(file?: File) {
     if (!file) {
@@ -66,15 +96,22 @@ export default function SamacharCard({ canManage = false }: { canManage?: boolea
     setErr("");
     try {
       const f = new FormData(form);
+      const linkValue = String(f.get("postUrl") ?? "").trim();
+      const targetUrl = pdfData || linkValue;
+      if (!targetUrl) {
+        setErr("Paste an edition/PDF link or upload a PDF file.");
+        setBusy(false);
+        return;
+      }
       const res = await fetch("/api/social", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           platform: "samachar",
           title: String(f.get("title") ?? "").trim() || "Samachar Edition",
-          postUrl: String(f.get("postUrl") ?? "").trim(),
+          postUrl: targetUrl,
           imageUrl: coverData || undefined,
-          caption: "Company newsletter edition."
+          caption: pdfName ? `Uploaded PDF: ${pdfName}` : "Company newsletter edition."
         })
       });
       const d = (await res.json()) as SamacharEdition & { error?: string };
@@ -82,6 +119,8 @@ export default function SamacharCard({ canManage = false }: { canManage?: boolea
         setEditions((prev) => [d, ...prev]);
         form.reset();
         setCoverData("");
+        setPdfData("");
+        setPdfName("");
         setShowForm(false);
       } else {
         setErr(d.error ?? "Could not publish Samachar edition.");
@@ -137,8 +176,18 @@ export default function SamacharCard({ canManage = false }: { canManage?: boolea
           <label className="itf-field">Edition name
             <input className="itf-input" name="title" placeholder="e.g. December 2026" required style={{ minHeight: 36, fontSize: 13 }} />
           </label>
-          <label className="itf-field">Edition / PDF link
-            <input className="itf-input" type="url" name="postUrl" placeholder="SharePoint / OneDrive / PDF URL…" required style={{ minHeight: 36, fontSize: 13 }} />
+          <label className="itf-field">Edition / PDF link {pdfData ? "(optional)" : ""}
+            <input className="itf-input" type="url" name="postUrl" placeholder="SharePoint / OneDrive / PDF URL…" required={!pdfData} style={{ minHeight: 36, fontSize: 13 }} />
+          </label>
+          <label className="itf-field">Upload PDF (optional, max 3 MB)
+            <input
+              className="itf-input"
+              type="file"
+              accept="application/pdf,.pdf"
+              style={{ minHeight: 36, padding: "5px 8px", fontSize: 12 }}
+              onChange={(e) => handlePdfFile(e.target.files?.[0])}
+            />
+            {pdfName && <span className="itf-muted" style={{ fontSize: 11 }}>Selected: {pdfName}</span>}
           </label>
           <label className="itf-field">Cover image (optional)
             <input
@@ -157,7 +206,7 @@ export default function SamacharCard({ canManage = false }: { canManage?: boolea
       )}
 
       {latest?.imageUrl ? (
-        <a href={latest.postUrl} target="_blank" rel="noopener" style={{ display: "block", border: "1px solid var(--itf-line)", background: "#fff", overflow: "hidden" }}>
+        <a href={readHref} target="_blank" rel="noopener" style={{ display: "block", border: "1px solid var(--itf-line)", background: "#fff", overflow: "hidden" }}>
           <img
             src={latest.imageUrl}
             alt={`Samachar ${latest.title}`}
@@ -172,7 +221,7 @@ export default function SamacharCard({ canManage = false }: { canManage?: boolea
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {latest ? (
-          <a href={latest.postUrl} target="_blank" rel="noopener" className="itf-btn" style={{ minHeight: 40 }}>
+          <a href={readHref} target="_blank" rel="noopener" className="itf-btn" style={{ minHeight: 40 }}>
             Read this edition
           </a>
         ) : (
