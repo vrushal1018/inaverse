@@ -3,6 +3,22 @@ import { useState } from "react";
 import type { ExcelShareContent } from "@/lib/document-brand";
 import { inr } from "@/lib/format";
 
+/** Convert an Excel serial date number (e.g. 46388) to a readable date when a Date column holds a raw serial. */
+function formatMaybeExcelDate(value: string, headerLabel: string): string {
+  if (!/date/i.test(headerLabel)) return value;
+  const trimmed = value.trim();
+  if (!/^\d{5}(\.\d+)?$/.test(trimmed)) return value;
+  const serial = Number(trimmed);
+  if (serial < 25000 || serial > 65000) return value;
+  const utcMs = Math.round((serial - 25569) * 86_400_000);
+  return new Date(utcMs).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC"
+  });
+}
+
 export default function ExcelShareViewer({ content }: { content: ExcelShareContent }) {
   const hasRaw = Array.isArray(content.rawSheets) && content.rawSheets.length > 0;
   const tabNames = hasRaw
@@ -63,8 +79,10 @@ export default function ExcelShareViewer({ content }: { content: ExcelShareConte
               ) : (
                 bodyRows.map((row, ri) => (
                   <tr key={ri}>
-                    {header.map((_, ci) => (
-                      <td key={ci} style={{ whiteSpace: "nowrap" }}>{row[ci] ?? ""}</td>
+                    {header.map((h, ci) => (
+                      <td key={ci} style={{ whiteSpace: "nowrap" }}>
+                        {formatMaybeExcelDate(row[ci] ?? "", h)}
+                      </td>
                     ))}
                   </tr>
                 ))

@@ -101,12 +101,13 @@ export async function POST(req: Request) {
   }
 
   if (lower.endsWith(".xlsx")) {
-    const wb = XLSX.read(buffer, { type: "buffer" });
+    const wb = XLSX.read(buffer, { type: "buffer", cellDates: false });
     const rawSheets = wb.SheetNames.slice(0, 15).map((name) => {
       const sheet = wb.Sheets[name];
       const matrix = XLSX.utils.sheet_to_json<(string | number | boolean | null)[]>(sheet, {
         header: 1,
-        defval: ""
+        defval: "",
+        raw: false
       });
       const rows = matrix.slice(0, 300).map((r) => r.slice(0, 30).map((cell) => String(cell ?? "")));
       return { name, rows };
