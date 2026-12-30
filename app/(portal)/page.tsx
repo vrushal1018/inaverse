@@ -76,8 +76,8 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <Link href="/tools/m365?tool=mail" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><OutlookIcon />Outlook</Link>
-            <Link href="/tools/m365?tool=word" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><WordIcon />Word</Link>
-            <Link href="/tools/m365?tool=excel" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><ExcelIcon />Excel</Link>
+            <a href="https://word.cloud.microsoft/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><WordIcon />Word</a>
+            <a href="https://excel.cloud.microsoft/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><ExcelIcon />Excel</a>
             <Link href="/tools/m365?tool=meeting" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><TeamsMeetingIcon />Meeting</Link>
             <Link href="/tools/m365?tool=files" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><OneDriveIcon />Files</Link>
           </div>
