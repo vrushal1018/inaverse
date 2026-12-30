@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource/poppins": "^5.0.0",
     "@prisma/client": "^6.6.0",
+    "docx": "^9.22.0",
     "mammoth": "^1.13.1",
     "next": "^14.2.15",
     "next-auth": "^4.24.10",

@@ -4,10 +4,10 @@ import * as XLSX from "xlsx";
 import { getSession, getGraphToken } from "@/lib/session";
 import {
   buildExcelWorkbookHtml,
-  buildWordDocumentHtml,
   safeFileSlug,
   sanitizeDocHtml
 } from "@/lib/document-brand";
+import { buildLetterheadDocxBuffer } from "@/lib/letterhead-docx";
 
 export const dynamic = "force-dynamic";
 
@@ -60,24 +60,41 @@ export async function POST(req: Request) {
   const brand: "ITF" | "ISW" = body.brand === "ISW" ? "ISW" : "ITF";
   const slug = safeFileSlug(title);
 
+  if (lower.endsWith(".docx")) {
+    const result = await mammoth.convertToHtml({ buffer });
+    const cleanHtml = sanitizeDocHtml(result.value || "<p></p>");
+    const docxBuffer = await buildLetterheadDocxBuffer({
+      title,
+      brand,
+      bodyHtml: cleanHtml,
+      authorEmail: s.user.email
+    });
+    const outName = `${slug}-ina.docx`;
+    const contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    if (body.mode === "attachment") {
+      return NextResponse.json({
+        fileName: outName,
+        contentType,
+        contentBase64: docxBuffer.toString("base64"),
+        title
+      });
+    }
+
+    return new NextResponse(new Uint8Array(docxBuffer), {
+      status: 200,
+      headers: {
+        "Content-Type": contentType,
+        "Content-Disposition": `attachment; filename="${outName}"`
+      }
+    });
+  }
+
   let html = "";
   let outName = "";
   let contentType = "";
 
-  if (lower.endsWith(".docx")) {
-    const result = await mammoth.convertToHtml({ buffer });
-    const cleanHtml = sanitizeDocHtml(result.value || "<p></p>");
-    html = buildWordDocumentHtml({
-      title,
-      brand,
-      body: cleanHtml,
-      format: "html",
-      authorName: s.user.name || s.user.email,
-      authorEmail: s.user.email
-    });
-    outName = `${slug}-ina.doc`;
-    contentType = "application/msword";
-  } else if (lower.endsWith(".xlsx")) {
+  if (lower.endsWith(".xlsx")) {
     const wb = XLSX.read(buffer, { type: "buffer", cellDates: false });
     const rawSheets = wb.SheetNames.slice(0, 15).map((name) => {
       const sheet = wb.Sheets[name];
