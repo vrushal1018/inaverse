@@ -513,6 +513,9 @@ export async function buildLetterheadDocxBuffer(opts: {
   const doc = new Document({
     title: opts.title,
     creator: "Ina TechFM Portal",
+    background: {
+      color: "FFFFFF"
+    },
     sections: [
       {
         properties: {
