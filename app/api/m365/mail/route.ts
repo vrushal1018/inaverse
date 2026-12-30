@@ -1,8 +1,22 @@
 import { NextResponse } from "next/server";
+import { readFileSync } from "fs";
+import path from "path";
 import { z } from "zod";
 import { getSession, getGraphToken } from "@/lib/session";
 import { audit } from "@/lib/store";
 import { COMPANY, ISW_BRAND, MOCK } from "@/lib/config";
+
+let cachedLogoBase64: string | null = null;
+function getLogoBase64(): string | null {
+  if (cachedLogoBase64 !== null) return cachedLogoBase64 || null;
+  try {
+    cachedLogoBase64 = readFileSync(path.join(process.cwd(), "public", "ina-techfm-logo.png")).toString("base64");
+    return cachedLogoBase64;
+  } catch {
+    cachedLogoBase64 = "";
+    return null;
+  }
+}
 
 const Body = z.object({
   brand: z.enum(["ITF", "ISW"]).default("ITF"),
@@ -23,7 +37,14 @@ function escHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function buildBrandedHtml(brand: "ITF" | "ISW", subject: string, bodyText: string, senderName: string, senderEmail: string) {
+function buildBrandedHtml(
+  brand: "ITF" | "ISW",
+  subject: string,
+  bodyText: string,
+  senderName: string,
+  senderEmail: string,
+  useInlineLogo = false
+) {
   const accent = "#2495D3";
   const blueText = "#1A6FA3";
   const navy = "#0B2A4A";
@@ -31,7 +52,9 @@ function buildBrandedHtml(brand: "ITF" | "ISW", subject: string, bodyText: strin
   const subline = brand === "ISW" ? ISW_BRAND.line : COMPANY.tagline;
   const escapedSubject = escHtml(subject);
   const escapedBody = escHtml(bodyText).replace(/\n/g, "<br/>");
-  const logoUrl = `${process.env.NEXTAUTH_URL || "https://inaverse.vercel.app"}/ina-techfm-logo.png`;
+  const logoSrc = useInlineLogo
+    ? "cid:itf-logo"
+    : `${process.env.NEXTAUTH_URL || "https://inaverse.vercel.app"}/ina-techfm-logo.png`;
   const dateLabel = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
   return `<!DOCTYPE html>
@@ -47,7 +70,7 @@ function buildBrandedHtml(brand: "ITF" | "ISW", subject: string, bodyText: strin
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td>
-                    <img src="${escHtml(logoUrl)}" alt="Ina TechFM" height="36" style="height:36px;width:auto;display:block;border:0;" />
+                    <img src="${escHtml(logoSrc)}" alt="Ina TechFM" height="36" style="height:36px;width:auto;display:block;border:0;" />
                   </td>
                   <td align="right" style="font-size:12px;color:#4F6275;">
                     <a href="https://${escHtml(COMPANY.web)}" style="color:${blueText};text-decoration:none;">${escHtml(COMPANY.web)}</a>
@@ -126,7 +149,28 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
 
   const { brand, to, cc, subject, body, attachment } = parsed.data;
-  const html = buildBrandedHtml(brand, subject, body, s.user.name || s.user.email, s.user.email);
+  const logoBase64 = getLogoBase64();
+  const html = buildBrandedHtml(brand, subject, body, s.user.name || s.user.email, s.user.email, Boolean(logoBase64));
+
+  const mailAttachments: Record<string, unknown>[] = [];
+  if (logoBase64) {
+    mailAttachments.push({
+      "@odata.type": "#microsoft.graph.fileAttachment",
+      name: "ina-techfm-logo.png",
+      contentType: "image/png",
+      contentBytes: logoBase64,
+      isInline: true,
+      contentId: "itf-logo"
+    });
+  }
+  if (attachment) {
+    mailAttachments.push({
+      "@odata.type": "#microsoft.graph.fileAttachment",
+      name: attachment.name,
+      contentType: attachment.contentType,
+      contentBytes: attachment.contentBase64
+    });
+  }
 
   if (MOCK) {
     await audit(s.user.email, "m365.mail_drafted", to);
@@ -151,18 +195,7 @@ export async function POST(req: Request) {
         body: { contentType: "HTML", content: html },
         toRecipients: [{ emailAddress: { address: to } }],
         ...(cc ? { ccRecipients: [{ emailAddress: { address: cc } }] } : {}),
-        ...(attachment
-          ? {
-              attachments: [
-                {
-                  "@odata.type": "#microsoft.graph.fileAttachment",
-                  name: attachment.name,
-                  contentType: attachment.contentType,
-                  contentBytes: attachment.contentBase64
-                }
-              ]
-            }
-          : {})
+        ...(mailAttachments.length > 0 ? { attachments: mailAttachments } : {})
       },
       saveToSentItems: true
     })
