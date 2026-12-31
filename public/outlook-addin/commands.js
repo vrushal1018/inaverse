@@ -81,4 +81,6 @@ function onNewMessageCompose(event) {
   }
 }
 
-Office.actions.associate("onNewMessageCompose", onNewMessageCompose);
+Office.onReady(() => {
+  Office.actions.associate("onNewMessageCompose", onNewMessageCompose);
+});
