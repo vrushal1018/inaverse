@@ -56,11 +56,13 @@ export async function GET() {
   const email = s.user.email.toLowerCase();
   const emp = await db.employee.findUnique({
     where: { email },
-    select: { linkedinUrl: true, photoUrl: true }
+    select: { linkedinUrl: true, photoUrl: true, gender: true, age: true }
   });
   return NextResponse.json({
     linkedinUrl: emp?.linkedinUrl ?? null,
-    photoUrl: emp?.photoUrl ?? null
+    photoUrl: emp?.photoUrl ?? null,
+    gender: emp?.gender ?? null,
+    age: emp?.age ?? null
   });
 }
 
@@ -73,12 +75,42 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as {
     linkedinUrl?: string;
     photoDataUrl?: string;
+    gender?: string;
+    age?: number | string | null;
   };
   const email = s.user.email.toLowerCase();
   const displayName = s.user.name || email.split("@")[0];
 
-  const data: { linkedinUrl?: string | null; photoUrl?: string | null } = {};
+  const data: {
+    linkedinUrl?: string | null;
+    photoUrl?: string | null;
+    gender?: string | null;
+    age?: number | null;
+  } = {};
   let note: string | undefined;
+
+  if (body.gender !== undefined) {
+    const g = String(body.gender || "").toLowerCase().trim();
+    if (g === "") {
+      data.gender = null;
+    } else if (g === "male" || g === "female") {
+      data.gender = g;
+    } else {
+      return NextResponse.json({ error: "Select Male or Female." }, { status: 400 });
+    }
+  }
+
+  if (body.age !== undefined) {
+    if (body.age === null || String(body.age).trim() === "") {
+      data.age = null;
+    } else {
+      const parsedAge = Number(body.age);
+      if (!Number.isInteger(parsedAge) || parsedAge < 16 || parsedAge > 100) {
+        return NextResponse.json({ error: "Enter a valid age (16–100)." }, { status: 400 });
+      }
+      data.age = parsedAge;
+    }
+  }
 
   if (typeof body.photoDataUrl === "string" && body.photoDataUrl.trim()) {
     const val = body.photoDataUrl.trim();
@@ -123,14 +155,18 @@ export async function POST(req: Request) {
       entraOid: s.user.oid || `portal-${email}`,
       name: displayName,
       linkedinUrl: data.linkedinUrl ?? null,
-      photoUrl: data.photoUrl ?? null
+      photoUrl: data.photoUrl ?? null,
+      gender: data.gender ?? null,
+      age: data.age ?? null
     },
-    select: { linkedinUrl: true, photoUrl: true }
+    select: { linkedinUrl: true, photoUrl: true, gender: true, age: true }
   });
 
   return NextResponse.json({
     linkedinUrl: emp.linkedinUrl,
     photoUrl: emp.photoUrl,
+    gender: emp.gender,
+    age: emp.age,
     note
   });
 }

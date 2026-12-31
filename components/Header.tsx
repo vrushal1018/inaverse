@@ -3,6 +3,7 @@ import { Wordmark } from "./Brand";
 import SignOutButton from "./SignOutButton";
 import HeaderSearch from "./HeaderSearch";
 import NotificationsBell from "./NotificationsBell";
+import HeaderProfileMenu from "./HeaderProfileMenu";
 
 export default function Header({ tab, name, title, mock }: { tab?: "itf" | "isw"; name: string; title: string; mock: boolean }) {
   const initials = name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -20,11 +21,7 @@ export default function Header({ tab, name, title, mock }: { tab?: "itf" | "isw"
         <a href="/#ai" className="itf-btn itf-btn--ghost" style={{ minHeight: 40 }}>Ask Copilot</a>
         <NotificationsBell />
         <div className="itf-header__me">
-          <span className="itf-avatar" style={{ background: "var(--itf-navy)", color: "#fff" }}>{initials}</span>
-          <span style={{ fontSize: 13, lineHeight: 1.3 }}>
-            <b style={{ fontWeight: 600 }}>{name}</b>
-            <br /><span className="itf-muted" style={{ fontSize: 12 }}>{title}{mock ? " · demo" : ""}</span>
-          </span>
+          <HeaderProfileMenu name={name} title={title} mock={mock} initials={initials} />
           <SignOutButton />
         </div>
       </div>

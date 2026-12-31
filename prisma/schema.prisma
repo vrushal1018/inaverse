@@ -62,6 +62,8 @@ model Employee {
   joinedOn    DateTime?
   linkedinUrl String?
   photoUrl    String?
+  gender      String?
+  age         Int?
   leaves      LeaveRequest[]
   balances    LeaveBalance[]
   punches     AttendancePunch[]
