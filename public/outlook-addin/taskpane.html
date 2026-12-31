@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ina Letterhead</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      background: #f5f7fa;
+      color: #0b2a4a;
+      font-size: 13px;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #dce4ec;
+      border-top: 3px solid #2495d3;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .head { display: flex; align-items: center; justify-content: space-between; }
+    .head img { height: 28px; width: auto; }
+    .badge { font-size: 10px; font-weight: 600; color: #1a6fa3; text-transform: uppercase; letter-spacing: 0.08em; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: #4d4d4d; }
+    input, select {
+      padding: 8px 10px;
+      border: 1px solid #cfd8e3;
+      font-family: inherit;
+      font-size: 12.5px;
+      color: #0b2a4a;
+      background: #fff;
+    }
+    .brands { display: flex; gap: 8px; }
+    .brands button {
+      flex: 1;
+      padding: 8px;
+      border: 1px solid #cfd8e3;
+      background: #fff;
+      color: #0b2a4a;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .brands button.active {
+      border-color: #2495d3;
+      background: #e8f4fb;
+      color: #1a6fa3;
+    }
+    .apply {
+      padding: 10px 14px;
+      border: none;
+      background: #0b2a4a;
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .apply:hover { background: #1a6fa3; }
+    .apply:disabled { opacity: 0.6; cursor: default; }
+    .status { font-size: 12px; line-height: 1.45; margin: 0; }
+    .status.ok { color: #1a6fa3; }
+    .status.err { color: #9a3e1c; }
+    .note { font-size: 11px; color: #6b6b6b; line-height: 1.45; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <img src="https://inaverse.vercel.app/ina-techfm-logo.png" alt="Ina TechFM" />
+      <span class="badge">Outlook Add-in</span>
+    </div>
+
+    <div class="brands">
+      <button type="button" id="btnItf" class="active">Ina TechFM</button>
+      <button type="button" id="btnIsw">Ina SpaceWorks</button>
+    </div>
+
+    <label>
+      Your Name (auto-detected from Outlook)
+      <input type="text" id="senderName" placeholder="Loading..." />
+    </label>
+
+    <label>
+      Your Email (auto-detected from Outlook)
+      <input type="email" id="senderEmail" placeholder="Loading..." />
+    </label>
+
+    <label>
+      Job Title (optional)
+      <input type="text" id="senderTitle" placeholder="e.g. VP, Design & Projects" />
+    </label>
+
+    <label>
+      Phone (optional)
+      <input type="text" id="senderPhone" placeholder="+91 9XXXXXXXXX" />
+    </label>
+
+    <button type="button" id="applyBtn" class="apply">Apply Ina Letterhead</button>
+    <p id="status" class="status"></p>
+    <p class="note">Wraps your draft in Poppins font, Ina watermark background, logo header, and your personal signature automatically.</p>
+  </div>
+
+  <script>
+    const BASE = "https://inaverse.vercel.app";
+    let brand = "ITF";
+
+    const btnItf = document.getElementById("btnItf");
+    const btnIsw = document.getElementById("btnIsw");
+    const senderName = document.getElementById("senderName");
+    const senderEmail = document.getElementById("senderEmail");
+    const senderTitle = document.getElementById("senderTitle");
+    const senderPhone = document.getElementById("senderPhone");
+    const applyBtn = document.getElementById("applyBtn");
+    const statusEl = document.getElementById("status");
+
+    btnItf.onclick = () => {
+      brand = "ITF";
+      btnItf.classList.add("active");
+      btnIsw.classList.remove("active");
+    };
+    btnIsw.onclick = () => {
+      brand = "ISW";
+      btnIsw.classList.add("active");
+      btnItf.classList.remove("active");
+    };
+
+    function esc(s) {
+      return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function loadSaved() {
+      try {
+        senderTitle.value = localStorage.getItem("ina_sig_title") || "";
+        senderPhone.value = localStorage.getItem("ina_sig_phone") || "";
+      } catch (_) {}
+    }
+
+    function saveLocal() {
+      try {
+        localStorage.setItem("ina_sig_title", senderTitle.value.trim());
+        localStorage.setItem("ina_sig_phone", senderPhone.value.trim());
+      } catch (_) {}
+    }
+
+    function wrapHtml(rawBody) {
+      const isIsw = brand === "ISW";
+      const logo = isIsw ? `${BASE}/ina-spaceworks-logo.png` : `${BASE}/ina-techfm-logo.png`;
+      const wm = `${BASE}/ina-i-watermark.png`;
+      const web = isIsw ? "inaspaceworks.com" : "inatechfm.com";
+      const subline = isIsw
+        ? "Ina SpaceWorks · interior works by Ina TechFM"
+        : "Ina TechFM Global Solution Pvt. Ltd.";
+      const name = senderName.value.trim() || "Team Ina";
+      const email = senderEmail.value.trim();
+      const title = senderTitle.value.trim();
+      const phone = senderPhone.value.trim();
+      const poppins = "'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
+
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F7FA;padding:20px 10px;font-family:${poppins};">
+        <tr><td align="center">
+          <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background-color:#FFFFFF;background-image:url('${wm}');background-repeat:no-repeat;background-position:right bottom;background-size:96px auto;border:1px solid #E1E6EC;font-family:${poppins};">
+            <tr><td style="padding:22px 30px 14px;font-family:${poppins};">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td valign="middle"><img src="${logo}" alt="${isIsw ? "Ina SpaceWorks" : "Ina TechFM"}" height="36" style="height:36px;width:auto;display:block;border:0;" /></td>
+                  <td align="right" valign="middle" style="font-size:11px;line-height:1.55;color:#4D4D4D;font-family:${poppins};">
+                    ${phone ? `<b style="color:#1A1A1A;">${esc(phone)}</b><br/>` : ""}
+                    ${email ? `<a href="mailto:${esc(email)}" style="color:#1A6FA3;text-decoration:none;">${esc(email)}</a><br/>` : ""}
+                    <a href="https://${web}" style="color:#4D4D4D;text-decoration:none;">${web}</a>
+                  </td>
+                </tr>
+              </table>
+            </td></tr>
+            <tr><td style="padding:0 30px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="width:56px;height:3px;background:#2495D3;font-size:1px;line-height:1px;">&nbsp;</td>
+                  <td style="height:1px;border-bottom:1px solid #D5D5D5;font-size:1px;line-height:1px;">&nbsp;</td>
+                </tr>
+              </table>
+            </td></tr>
+            <tr><td style="padding:24px 30px 16px;font-size:13.5px;line-height:1.75;color:#1A1A1A;font-family:${poppins};">
+              ${rawBody || "<p>Type your message here...</p>"}
+            </td></tr>
+            <tr><td style="padding:8px 30px 24px;font-family:${poppins};">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="border-left:3px solid #2495D3;">
+                <tr><td style="padding-left:14px;font-family:${poppins};">
+                  <div style="font-size:12px;color:#4D4D4D;margin-bottom:4px;">Warm regards,</div>
+                  <div style="font-size:15px;font-weight:700;color:#0B2A4A;line-height:1.3;">${esc(name)}</div>
+                  ${title ? `<div style="font-size:12px;color:#1A6FA3;font-weight:600;margin-top:2px;">${esc(title)}</div>` : ""}
+                  <div style="font-size:11.5px;color:#4D4D4D;line-height:1.65;margin-top:6px;">
+                    ${email ? `<a href="mailto:${esc(email)}" style="color:#4D4D4D;text-decoration:none;">${esc(email)}</a>` : ""}${email && phone ? " &nbsp;·&nbsp; " : ""}${phone ? esc(phone) : ""}${email || phone ? "<br/>" : ""}
+                    <b style="color:#1A1A1A;">${esc(subline)}</b><br/>
+                    1st Floor, C-Wing, MBC Park, G.B. Road, Kasarvadavli, Thane West 400 615<br/>
+                    <a href="https://${web}" style="color:#1A6FA3;text-decoration:none;">${web}</a>
+                  </div>
+                </td></tr>
+              </table>
+            </td></tr>
+            <tr><td style="padding:0 30px 18px;font-family:${poppins};">
+              <div style="border-top:1px solid #D5D5D5;padding-top:10px;font-size:10.5px;color:#6B6B6B;letter-spacing:0.06em;">
+                design <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
+                build <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
+                manage <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
+                care <b style="color:#1A1A1A;">works</b>
+              </div>
+            </td></tr>
+          </table>
+        </td></tr>
+      </table>`;
+    }
+
+    Office.onReady((info) => {
+      loadSaved();
+      if (info.host === Office.HostType.Outlook && Office.context.mailbox) {
+        const profile = Office.context.mailbox.userProfile;
+        senderName.value = profile.displayName || "";
+        senderEmail.value = profile.emailAddress || "";
+      }
+    });
+
+    applyBtn.onclick = () => {
+      if (!Office.context.mailbox || !Office.context.mailbox.item) {
+        statusEl.className = "status err";
+        statusEl.textContent = "Open this inside an Outlook Web New Mail draft.";
+        return;
+      }
+      saveLocal();
+      applyBtn.disabled = true;
+      statusEl.className = "status";
+      statusEl.textContent = "Applying Ina letterhead...";
+
+      Office.context.mailbox.item.body.getAsync(Office.CoercionType.Html, (res) => {
+        if (res.status !== Office.AsyncResultStatus.Succeeded) {
+          applyBtn.disabled = false;
+          statusEl.className = "status err";
+          statusEl.textContent = "Could not read draft body.";
+          return;
+        }
+        const wrapped = wrapHtml(res.value || "");
+        Office.context.mailbox.item.body.setAsync(
+          wrapped,
+          { coercionType: Office.CoercionType.Html },
+          (setRes) => {
+            applyBtn.disabled = false;
+            if (setRes.status === Office.AsyncResultStatus.Succeeded) {
+              statusEl.className = "status ok";
+              statusEl.textContent = "Applied! Poppins font, Ina watermark, and your signature are ready.";
+            } else {
+              statusEl.className = "status err";
+              statusEl.textContent = "Could not update email body.";
+            }
+          }
+        );
+      });
+    };
+  </script>
+</body>
+</html>
