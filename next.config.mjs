@@ -16,7 +16,8 @@ const nextConfig = {
         headers: [
           {
             key: "Content-Security-Policy",
-            value: "frame-ancestors 'self' https://teams.microsoft.com https://*.teams.microsoft.com https://*.skype.com"
+            value:
+              "frame-ancestors 'self' https://teams.microsoft.com https://*.teams.microsoft.com https://*.skype.com https://outlook.office.com https://*.office.com https://*.office365.com https://outlook.cloud.microsoft https://*.cloud.microsoft https://outlook.live.com https://*.microsoft.com"
           },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }
