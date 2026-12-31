@@ -219,6 +219,7 @@
       </table>`;
     }
 
+    Office.initialize = function () {};
     Office.onReady((info) => {
       loadSaved();
       if (info.host === Office.HostType.Outlook && Office.context.mailbox) {
