@@ -96,7 +96,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
             <span className="itf-muted">Create &amp; send in Ina TechFM / ISW format</span>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <Link href="/tools/m365?tool=mail" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><OutlookIcon />Outlook</Link>
+            <a href="https://outlook.office.com/mail/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><OutlookIcon />Outlook</a>
             <a href="https://word.cloud.microsoft/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><WordIcon />Word</a>
             <a href="https://excel.cloud.microsoft/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><ExcelIcon />Excel</a>
             <Link href="/tools/m365?tool=meeting" className="itf-btn itf-btn--ghost" style={{ minHeight: 38, gap: 8 }}><TeamsMeetingIcon />Meeting</Link>
