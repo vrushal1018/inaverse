@@ -65,6 +65,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
             <PunchButton initial={punch} />
             <Link href="/leave" className="itf-btn itf-btn--ghost">Apply leave</Link>
             <Link href="/tools/m365" className="itf-btn itf-btn--ghost">M365 Studio</Link>
+            <a href="https://ina-id.vercel.app/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost">Ina ID ↗</a>
             <Link href="/it-helpdesk" className="itf-btn itf-btn--ghost">Raise IT ticket</Link>
           </div>
         </section>
@@ -92,6 +93,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
           <div className="itf-grid-auto" style={{ ["--min" as string]: "230px" }}>
             <Link href="/proposals/new" className="itf-tile" style={{ borderTop: "3px solid var(--itf-blue)" }}><strong>Client estimate / offer<PhaseTag n={2} /></strong><span className="itf-muted">Scope or BOQ to a client link: ITF template (site photos) or ISW template (2D, 3D).</span></Link>
             <Link href="/tools/m365" className="itf-tile" style={{ borderTop: "3px solid var(--itf-blue)" }}><strong>M365 Studio (Mail &amp; Word)<PhaseTag n={1} /></strong><span className="itf-muted">Compose client emails, branded Word docs, and meeting invites right inside the portal.</span></Link>
+            <a href="https://ina-id.vercel.app/" target="_blank" rel="noopener" className="itf-tile" style={{ borderTop: "3px solid var(--itf-blue)" }}><strong>Ina ID<PhaseTag n={1} /></strong><span className="itf-muted">Open the Ina TechFM ID card tool to create, manage, and export employee IDs.</span><span style={{ fontSize: 12, fontWeight: 600, color: "var(--itf-blue-text)" }}>ina-id.vercel.app ↗</span></a>
             <Link href="/tools/invoice" className="itf-tile" style={{ borderTop: "3px solid var(--itf-blue)" }}><strong>Proforma &amp; tax invoice<PhaseTag n={3} /></strong><span className="itf-muted">GST-ready, always issued by Ina TechFM, for FM and for Ina SpaceWorks interiors. Finance approves before it goes out.</span></Link>
             <Link href="/policies" className="itf-tile" style={{ borderTop: "3px solid var(--itf-blue)" }}><strong>Policies<PhaseTag n={1} /></strong><span className="itf-muted">Company · HR · Leave · Attendance · Travel &amp; expense · IT &amp; acceptable use · POSH · EHS</span><span style={{ fontSize: 12, fontWeight: 600, color: pendingPolicies > 0 ? "#9A3E1C" : "var(--itf-blue-text)" }}>{pendingPolicies > 0 ? `${pendingPolicies} updated polic${pendingPolicies === 1 ? "y" : "ies"} to acknowledge` : "All mandatory policies acknowledged"}</span></Link>
             <Link href="/reports/daily" className="itf-tile" style={{ borderTop: "3px solid var(--itf-blue)" }}><strong>Daily 6:10 PM report<PhaseTag n={2} /></strong><span className="itf-muted">Automated end-of-day progress, portal actions, and who is still in or offline.</span></Link>
