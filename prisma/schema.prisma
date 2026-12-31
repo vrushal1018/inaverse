@@ -60,6 +60,8 @@ model Employee {
   reports     Employee[] @relation("Reports")
   birthday    DateTime?                   // month/day only shown
   joinedOn    DateTime?
+  linkedinUrl String?
+  photoUrl    String?
   leaves      LeaveRequest[]
   balances    LeaveBalance[]
   punches     AttendancePunch[]

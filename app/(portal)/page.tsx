@@ -5,9 +5,11 @@ import PunchButton from "@/components/PunchButton";
 import CopilotBox from "@/components/CopilotBox";
 import SocialFeedCard from "@/components/SocialFeedCard";
 import SamacharCard from "@/components/SamacharCard";
+import ProfileAvatarCard from "@/components/ProfileAvatarCard";
 import { Dot, PhaseTag, SampleTag } from "@/components/Brand";
 import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
 import { getSession } from "@/lib/session";
+import { getPrisma } from "@/lib/prisma";
 import { getInbox, getMe, getTeams, getTeamsAnnouncements, getToday } from "@/lib/graph";
 import { getPolicyLeaveBalances, getPunch, listLeaveRequests, listPendingApprovals, listPolicies, listStoredProposals } from "@/lib/store";
 import { inr, greeting, longDate } from "@/lib/format";
@@ -21,7 +23,7 @@ export const dynamic = "force-dynamic";
 export default async function Dashboard({ searchParams }: { searchParams: { tab?: string } }) {
   const session = (await getSession())!;
   const tab = searchParams.tab === "isw" ? "isw" : "itf";
-  const [me, inbox, today, teams, announcementsFeed, pendingApprovals, punch, policies, storedProposals, leaveBalances, leaveRequests] = await Promise.all([
+  const [me, inbox, today, teams, announcementsFeed, pendingApprovals, punch, policies, storedProposals, leaveBalances, leaveRequests, profileMeta] = await Promise.all([
     getMe(session.user.name),
     getInbox(),
     getToday(),
@@ -32,7 +34,17 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
     listPolicies(session.user.email),
     listStoredProposals(),
     getPolicyLeaveBalances(session.user.email, "non_esic"),
-    listLeaveRequests(session.user.email)
+    listLeaveRequests(session.user.email),
+    (async () => {
+      const db = getPrisma();
+      if (!db) return null;
+      return db.employee
+        .findUnique({
+          where: { email: session.user.email.toLowerCase() },
+          select: { photoUrl: true, linkedinUrl: true }
+        })
+        .catch(() => null);
+    })()
   ]);
   const approvals = pendingApprovals;
   const pendingPolicies = policies.filter((p) => p.mustAck && !p.ackedAt).length;
@@ -51,23 +63,30 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
       <Header tab={tab} name={me.name} title={me.jobTitle} mock={session.mock} />
       <main className="itf-wrap itf-main">
         {/* 1. Personal welcome */}
-        <section style={{ display: "flex", flexWrap: "wrap", gap: "20px 32px", alignItems: "flex-end", justifyContent: "space-between" }}>
-          <div style={{ flex: "1 1 520px" }}>
-            <p className="itf-eyebrow">{longDate()} · {me.office}</p>
-            <h1 style={{ margin: "12px 0 10px", fontSize: "clamp(32px, 4vw, 48px)" }}>
-              {greeting()}, <b style={{ color: "var(--itf-blue-text)" }}>{first}.</b><PhaseTag n={1} />
-            </h1>
-            <p style={{ margin: 0, fontSize: 16, color: "var(--itf-body)", maxWidth: "60ch" }}>
-              {approvals.length > 0 ? `${approvals.length} approvals wait for you` : "Nothing waits for your approval"}, and your Q3 KRA self-review opens on 1 January.
-            </p>
+        <section style={{ display: "flex", flexWrap: "wrap", gap: "20px 32px", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ flex: "1 1 520px", display: "flex", flexDirection: "column", gap: 16 }}>
+            <div>
+              <p className="itf-eyebrow">{longDate()} · {me.office}</p>
+              <h1 style={{ margin: "12px 0 10px", fontSize: "clamp(32px, 4vw, 48px)" }}>
+                {greeting()}, <b style={{ color: "var(--itf-blue-text)" }}>{first}.</b><PhaseTag n={1} />
+              </h1>
+              <p style={{ margin: 0, fontSize: 16, color: "var(--itf-body)", maxWidth: "60ch" }}>
+                {approvals.length > 0 ? `${approvals.length} approvals wait for you` : "Nothing waits for your approval"}, and your Q3 KRA self-review opens on 1 January.
+              </p>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <PunchButton initial={punch} />
+              <Link href="/leave" className="itf-btn itf-btn--ghost">Apply leave</Link>
+              <Link href="/tools/m365" className="itf-btn itf-btn--ghost">M365 Studio</Link>
+              <a href="https://ina-id.vercel.app/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost">Ina ID ↗</a>
+              <Link href="/it-helpdesk" className="itf-btn itf-btn--ghost">Raise IT ticket</Link>
+            </div>
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <PunchButton initial={punch} />
-            <Link href="/leave" className="itf-btn itf-btn--ghost">Apply leave</Link>
-            <Link href="/tools/m365" className="itf-btn itf-btn--ghost">M365 Studio</Link>
-            <a href="https://ina-id.vercel.app/" target="_blank" rel="noopener" className="itf-btn itf-btn--ghost">Ina ID ↗</a>
-            <Link href="/it-helpdesk" className="itf-btn itf-btn--ghost">Raise IT ticket</Link>
-          </div>
+          <ProfileAvatarCard
+            name={me.name}
+            initialPhotoUrl={profileMeta?.photoUrl ?? null}
+            initialLinkedinUrl={profileMeta?.linkedinUrl ?? null}
+          />
         </section>
 
         {/* Quick-launch Outlook, Word, Excel, Meeting, Files at the top */}
