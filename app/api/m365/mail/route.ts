@@ -90,7 +90,7 @@ function buildBrandedHtml(
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F5F7FA;padding:24px 12px;font-family:${poppins};">
     <tr>
       <td align="center">
-        <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background-color:#FFFFFF;background-image:url('${escHtml(watermarkSrc)}');background-repeat:no-repeat;background-position:right bottom;background-size:96px auto;border:1px solid #E1E6EC;font-family:${poppins};">
+        <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;background:#FFFFFF;border:1px solid #E1E6EC;font-family:${poppins};">
           <!-- Header: logo + website -->
           <tr>
             <td style="padding:24px 32px 16px;font-family:${poppins};">
@@ -150,15 +150,24 @@ function buildBrandedHtml(
             </td>
           </tr>
 
-          <!-- Minimal letterhead footer -->
+          <!-- Minimal letterhead footer with real bottom-right watermark img -->
           <tr>
-            <td style="padding:0 32px 20px;font-family:${poppins};">
-              <div style="border-top:1px solid #D5D5D5;padding-top:10px;font-size:10.5px;color:#6B6B6B;letter-spacing:0.06em;">
-                design <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
-                build <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
-                manage <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
-                care <b style="color:#1A1A1A;">works</b>
-              </div>
+            <td style="padding:0 0 0 32px;font-family:${poppins};">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td valign="bottom" style="padding:0 16px 20px 0;">
+                    <div style="border-top:1px solid #D5D5D5;padding-top:10px;font-size:10.5px;color:#6B6B6B;letter-spacing:0.06em;">
+                      design <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
+                      build <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
+                      manage <b style="color:#1A1A1A;">works</b> &nbsp;&nbsp;&nbsp;
+                      care <b style="color:#1A1A1A;">works</b>
+                    </div>
+                  </td>
+                  <td align="right" valign="bottom" style="width:76px;padding:0;">
+                    <img src="${escHtml(watermarkSrc)}" alt="" width="72" style="width:72px;height:auto;display:block;border:0;" />
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
         </table>
