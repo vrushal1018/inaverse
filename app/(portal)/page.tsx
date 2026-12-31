@@ -6,6 +6,7 @@ import CopilotBox from "@/components/CopilotBox";
 import SocialFeedCard from "@/components/SocialFeedCard";
 import SamacharCard from "@/components/SamacharCard";
 import ProfileAvatarCard from "@/components/ProfileAvatarCard";
+import LinkedinQuickCard from "@/components/LinkedinQuickCard";
 import { Dot, PhaseTag, SampleTag } from "@/components/Brand";
 import { ExcelIcon, OneDriveIcon, OutlookIcon, TeamsMeetingIcon, WordIcon } from "@/components/M365Icons";
 import { getSession } from "@/lib/session";
@@ -82,11 +83,14 @@ export default async function Dashboard({ searchParams }: { searchParams: { tab?
               <Link href="/it-helpdesk" className="itf-btn itf-btn--ghost">Raise IT ticket</Link>
             </div>
           </div>
-          <ProfileAvatarCard
-            name={me.name}
-            initialPhotoUrl={profileMeta?.photoUrl ?? null}
-            initialLinkedinUrl={profileMeta?.linkedinUrl ?? null}
-          />
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 18 }}>
+            <LinkedinQuickCard linkedinUrl={profileMeta?.linkedinUrl ?? null} />
+            <ProfileAvatarCard
+              name={me.name}
+              initialPhotoUrl={profileMeta?.photoUrl ?? null}
+              initialLinkedinUrl={profileMeta?.linkedinUrl ?? null}
+            />
+          </div>
         </section>
 
         {/* Quick-launch Outlook, Word, Excel, Meeting, Files at the top */}
