@@ -90,7 +90,6 @@ function onNewMessageCompose(event) {
   }
 }
 
-Office.initialize = function () {};
 Office.onReady(() => {
   Office.actions.associate("onNewMessageCompose", onNewMessageCompose);
 });
